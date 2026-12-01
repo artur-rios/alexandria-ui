@@ -47,5 +47,5 @@ CORE_REF=51a25737895b74c2df1adda56c6c3edd793ac9a5
 # renovate: datasource=github-tags depName=rust-lang/rust
 RUST_VERSION=1.99.1
 # renovate: datasource=github-tags depName=rust-lang/rustup
-RUSTUP_VERSION=1.29.2
+RUSTUP_VERSION=1.29.3
 RUSTUP_SHA256=5be191e8c70a5007074254cb74d78dbfdd25cd5a61c27de7b8e5410122ec24f4
