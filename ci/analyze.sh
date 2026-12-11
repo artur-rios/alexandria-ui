@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The `analyze` check: the steps of ci.yml's `analyze` job ("Analyze and generate"), in the same order. yggdrasil.yml runs
-# it in the pinned Ubuntu image from the repository's root.
+# The steps of ci.yml's `analyze` job ("Analyze and generate"), in the same order: the first part of the `test` check,
+# which runs this script before its suite (ci/test.sh). It runs from the repository's root.
 #
 # Flutter comes from ci/flutter-env.sh. The packages the runner carried and the image does not are installed with apt
 # by ci/apt-packages.sh (as root, which is how the agents run checks): clang and libclang for ffigen, and a C++

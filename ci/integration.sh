@@ -3,10 +3,10 @@
 # leg stays on GitHub Actions. yggdrasil.yml runs it in the pinned Ubuntu image from the repository's root.
 #
 # It builds the Alexandria core at the pinned commit (ci/core.sh), bundles it, and runs every file of integration_test/
-# against the real Linux application under a virtual display. Then it does the `build` check's work (ci/build.sh,
-# ci.yml's `build` job): `flutter build linux --release`. Both builds need the core's dependencies, the desktop packages
-# and CEF, which one check fetches once (ci/cef.sh keeps CEF in yggdrasil's download cache when the check has one), so
-# `build` is redundant. The packages the runner carried and the image does not are installed with apt by
+# against the real Linux application under a virtual display. Then it does ci.yml's `build` job on its Linux leg:
+# `flutter build linux --release`. Both builds need the core's dependencies, the desktop packages and CEF, which this
+# check fetches once (ci/cef.sh keeps CEF in yggdrasil's download cache when the check has one). The packages the
+# runner carried and the image does not are installed with apt by
 # ci/apt-packages.sh (as root, which is how the agents run checks).
 #
 # The page engine's sandboxed test (integration_test/viewers/saved_page_engine_test.dart, the hostile saved page) does not
@@ -61,6 +61,6 @@ cef_from_download_cache
 # No ALEXANDRIA_AUTH_* variable is set: core 0.7 has no authentication and ignores them, and the application sets none.
 bash ci/integration-suite.sh linux xvfb-run -a
 
-# The `build` check's work (ci/build.sh): the release build, with the CEF the suite's build already unpacked.
+# ci.yml's `build` job on Linux: the release build, with the CEF the suite's build already unpacked.
 echo "== Release build"
 flutter build linux --release

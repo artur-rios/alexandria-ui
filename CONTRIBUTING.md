@@ -260,10 +260,11 @@ in the
 [Development Workflow Document](docs/requirements/Development%20Workflow%20Document.md).
 
 A pull request into `develop` or `main` needs every required check green before
-it can be merged. Jenkins runs `analyze`, `test`, `integration` and `build` on
-Linux (the scripts of the same names under [`ci/`](ci), declared in
-[`yggdrasil.yml`](yggdrasil.yml)) and the `branch-policy` check; the Windows
-half of `test`, `integration` and `build` stays a GitHub Actions job
+it can be merged. Jenkins runs `test` and `integration` on Linux (the scripts of
+the same names under [`ci/`](ci), declared in [`yggdrasil.yml`](yggdrasil.yml):
+`test` runs the analysis, [`ci/analyze.sh`](ci/analyze.sh), first, and
+`integration` ends with the release build) and the `branch-policy` check; the
+Windows half of `test`, `integration` and `build` stays a GitHub Actions job
 ([`ci.yml`](.github/workflows/ci.yml)) on the GitHub copy, whose result Jenkins
 copies to the pull request (`Unit and widget tests (windows)`,
 `Integration (windows)` and `Release build (windows)`), plus one more GitHub
@@ -363,12 +364,12 @@ ones (as root, with `RELEASE_VERSION` set to `x.y.z`).
 
 A release links the core at `CORE_REF`, which [`ci/pins.sh`](ci/pins.sh) holds
 for everything that builds: the Jenkins checks, the release build and both
-Windows workflows read that one value, so they cannot disagree. The `analyze`
-check fails when it names a branch or a tag instead of a commit. The same file
-pins the Flutter SDK (`FLUTTER_VERSION`, with its checksum) and the Rust
-toolchain (`RUST_VERSION`): Jenkins installs it with rustup, and the workflows
-that build the core install exactly that version too, so no build floats on
-`stable`.
+Windows workflows read that one value, so they cannot disagree. The analysis
+(`ci/analyze.sh`, which the `test` check runs) fails when it names a branch or a
+tag instead of a commit. The same file pins the Flutter SDK (`FLUTTER_VERSION`,
+with its checksum) and the Rust toolchain (`RUST_VERSION`): Jenkins installs it
+with rustup, and the workflows that build the core install exactly that version
+too, so no build floats on `stable`.
 
 Packages are produced unsigned. Code signing for Windows and Flatpak
 distribution through a public remote are deliberately deferred — see

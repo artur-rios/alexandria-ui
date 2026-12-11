@@ -7,16 +7,15 @@
 # renderer does differently on each operating system. A golden made on one and only ever checked on the other is a
 # golden nobody is checking.
 #
-# It does the `analyze` check's work first (ci/analyze.sh: generated files in sync, analysis, layering rules, the
-# webview_cef fork, the Linux installer), so a mistake there fails it within minutes, and `analyze` is redundant: the
-# two set up the same Flutter SDK and packages.
+# It runs the analysis first (ci/analyze.sh: generated files in sync, analysis, layering rules, the webview_cef fork,
+# the Linux installer), so a mistake there fails it within minutes, on the Flutter SDK and packages the suite uses.
 #
 # YGG_CPUS, when yggdrasil sets it, is the number of processors the check may use: the suites run at most that many test
 # files at once. Unset, `flutter test` picks its own number as before.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-echo "== The analyze check's work (ci/analyze.sh)"
+echo "== Analysis (ci/analyze.sh)"
 bash ci/analyze.sh
 
 # shellcheck source=ci/flutter-env.sh

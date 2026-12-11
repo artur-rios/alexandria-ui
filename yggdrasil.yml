@@ -15,11 +15,8 @@
 # catalog's actionsChecks; the Windows packages of a release are the release-windows.yml workflow.
 
 checks:
-  analyze:                               # ci.yml / analyze: generated files in sync, analysis, layering rules, the webview_cef fork
-    image: ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
-    run: ci/analyze.sh
   test:                                  # ci.yml / test, Linux leg: the unit and widget suite with coverage, the fixtures for the layering rules
-    # It runs ci/analyze.sh first, so it does analyze's work too: analyze is redundant, and goes once the catalog drops it.
+    # It runs ci/analyze.sh first (ci.yml / analyze): generated files, analysis, layering rules, the webview_cef fork.
     image: ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
     run: ci/test.sh
     archive: "coverage/lcov.info"        # read, not gated: there is no coverage threshold
@@ -51,7 +48,7 @@ checks:
       - ".metadata"
       - ".gitattributes"
   integration:                           # ci.yml / integration, Linux leg: the core is built and every file of integration_test/ runs against the application
-    # Then the release build, build's work: build is redundant, and goes once the catalog drops it.
+    # Then the release build (ci.yml / build, Linux leg): flutter build linux --release.
     image: ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
     run: ci/integration.sh
     # What the two Linux builds and the suite are made of: the application's Dart and its localizations (generate:
@@ -69,9 +66,6 @@ checks:
       - "ci/**"
       - "l10n.yaml"
       - ".metadata"
-  build:                                 # ci.yml / build, Linux leg: flutter build linux --release
-    image: ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
-    run: ci/build.sh
 
 release:
   # release.yml's Linux job and the release notes' downloads, on the release agent from the release's tag: the portable
