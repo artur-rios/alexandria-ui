@@ -49,3 +49,15 @@ RUST_VERSION=1.99.1
 # renovate: datasource=github-tags depName=rust-lang/rustup
 RUSTUP_VERSION=1.29.3
 RUSTUP_SHA256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+
+# sccache, which ci/core.sh runs as Cargo's RUSTC_WRAPPER when yggdrasil gives the check a compiler cache (SCCACHE_DIR):
+# the release's x86_64 musl build, checked against the SHA-256 the release publishes beside it.
+SCCACHE_VERSION=0.21.0
+SCCACHE_SHA256=178e37c0b0d48f8f95f72b6ea9e1f2c1327be93822dc98de36d25c851dc65c80 # sccache-v0.21.0-x86_64-unknown-linux-musl.tar.gz
+
+# The CEF distribution webview_cef's Linux build downloads (third_party/webview_cef/third/download.cmake, which checks
+# its SHA-1). ci/cef.sh keeps it in yggdrasil's download cache when the check has one, checked against this SHA-256 (the
+# one the CDN publishes beside the archive, as <archive>.sha256) every time before it is used. CEF_VERSION must be
+# download.cmake's: ci/cef.sh stops when they differ, so a CEF bump changes both, and this checksum with them.
+CEF_VERSION=149.0.4+g2f1bfd8+chromium-149.0.7827.156
+CEF_SHA256=846550dd60e91cb923cb2363de45a1f3f7cd42243ed984cb51fb40592ca9124f # cef_binary_<CEF_VERSION>_linux64.tar.bz2

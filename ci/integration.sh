@@ -3,8 +3,11 @@
 # leg stays on GitHub Actions. yggdrasil.yml runs it in the pinned Ubuntu image from the repository's root.
 #
 # It builds the Alexandria core at the pinned commit (ci/core.sh), bundles it, and runs every file of integration_test/
-# against the real Linux application under a virtual display. The packages the runner carried and the image does not are
-# installed with apt by ci/apt-packages.sh (as root, which is how the agents run checks).
+# against the real Linux application under a virtual display. Then it does the `build` check's work (ci/build.sh,
+# ci.yml's `build` job): `flutter build linux --release`. Both builds need the core's dependencies, the desktop packages
+# and CEF, which one check fetches once (ci/cef.sh keeps CEF in yggdrasil's download cache when the check has one), so
+# `build` is redundant. The packages the runner carried and the image does not are installed with apt by
+# ci/apt-packages.sh (as root, which is how the agents run checks).
 #
 # The page engine's sandboxed test (integration_test/viewers/saved_page_engine_test.dart, the hostile saved page) does not
 # run here. The old job lifted AppArmor's restriction on unprivileged user namespaces (`sysctl -w
@@ -21,6 +24,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 . ci/flutter-env.sh
 # shellcheck source=ci/core.sh
 . ci/core.sh
+# shellcheck source=ci/cef.sh
+. ci/cef.sh
 
 build_core
 
@@ -39,11 +44,15 @@ cp "${CORE_DIR:-core}/target/release/libalexandria_ffi.so" native/linux/
 # development package the desktop build fails at the generate step rather than at link time (UC-19).
 # libnss3 / libnspr4: the page viewer's browser engine (webview_cef) links against them. xvfb: the display the suite
 # runs under. libsqlite3-0 and libglu1-mesa: the shared libraries the test binary loads. libx11-dev and libxi-dev:
-# nativeapi's build hook (window_manager, screen_retriever) compiles its core against them.
-ensure_packages clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev liblzma-dev xvfb xauth libmpv-dev \
-  mpv libnss3 libnspr4 libsqlite3-0 libglu1-mesa
+# nativeapi's build hook (window_manager, screen_retriever) compiles its core against them. build-essential: Flutter's
+# CMake looks for `cc` and `c++`, which clang alone does not provide.
+ensure_packages build-essential clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev liblzma-dev xvfb \
+  xauth libmpv-dev mpv libnss3 libnspr4 libsqlite3-0 libglu1-mesa
 
 flutter pub get
+
+echo "== CEF for the page engine"
+cef_from_download_cache
 
 # Every file in one launch of the application, and the page engine's file in a second (ci/integration-suite.sh says why):
 # each `flutter test` on desktop builds and starts the application again, which a loop of one file per invocation paid for
@@ -51,3 +60,7 @@ flutter pub get
 #
 # No ALEXANDRIA_AUTH_* variable is set: core 0.7 has no authentication and ignores them, and the application sets none.
 bash ci/integration-suite.sh linux xvfb-run -a
+
+# The `build` check's work (ci/build.sh): the release build, with the CEF the suite's build already unpacked.
+echo "== Release build"
+flutter build linux --release

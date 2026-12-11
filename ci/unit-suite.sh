@@ -23,6 +23,9 @@
 #
 # The localization parity test (IR-11) is part of the suite, and a parity failure fails the run by name.
 # coverage/lcov.info is written as before.
+#
+# The bundles and the files on their own run <bundles> at a time, or YGG_CPUS at a time when yggdrasil sets it (the
+# processors the check may use: `flutter test` counts the host's, not the container's share).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -84,4 +87,4 @@ entries+=("${alone[@]}")
 
 echo "== Unit and widget suite: ${#sized[@]} files in $((${#entries[@]} - ${#alone[@]})) bundles, ${#alone[@]} on their own"
 printf '   %s\n' "${entries[@]}"
-flutter test --coverage --concurrency="$count" "${entries[@]}"
+flutter test --coverage --concurrency="${YGG_CPUS:-$count}" "${entries[@]}"

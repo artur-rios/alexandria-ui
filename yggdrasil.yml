@@ -19,12 +19,56 @@ checks:
     image: ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
     run: ci/analyze.sh
   test:                                  # ci.yml / test, Linux leg: the unit and widget suite with coverage, the fixtures for the layering rules
+    # It runs ci/analyze.sh first, so it does analyze's work too: analyze is redundant, and goes once the catalog drops it.
     image: ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
     run: ci/test.sh
     archive: "coverage/lcov.info"        # read, not gated: there is no coverage threshold
+    # Everything analyze and the suites read: every Dart file and the packages' manifests (flutter analyze and
+    # custom_lint read all of them, integration_test/ included), the generators' inputs and configuration, the
+    # vendored webview_cef and its checks, the installer packaging/linux/test-install.sh tests, and linux/ and windows/,
+    # whose generated plugin registrants `flutter pub get` rewrites and the drift check compares. Not docs/, the
+    # top-level Markdown files, LICENSE, .github/, renovate.json or distribute_options.yaml (the release's packager).
+    paths:
+      - "**/*.dart"
+      - "**/pubspec.*"
+      - "**/analysis_options.yaml"
+      - "**/.gitignore"
+      - "lib/**"
+      - "test/**"
+      - "analysis_test/**"
+      - "integration_test/**"
+      - "tools/**"
+      - "third_party/**"
+      - "packaging/**"
+      - "native/**"
+      - "linux/**"
+      - "windows/**"
+      - "ci/**"
+      - "l10n.yaml"
+      - "ffigen.yaml"
+      - "build.yaml"
+      - "dart_test.yaml"
+      - ".metadata"
+      - ".gitattributes"
   integration:                           # ci.yml / integration, Linux leg: the core is built and every file of integration_test/ runs against the application
+    # Then the release build, build's work: build is redundant, and goes once the catalog drops it.
     image: ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
     run: ci/integration.sh
+    # What the two Linux builds and the suite are made of: the application's Dart and its localizations (generate:
+    # true), the suite, the Linux runner, the vendored header and the plugins vendored or path-referenced (webview_cef,
+    # tools/alexandria_lints), the packages' manifests and lock, and ci/ (the core's pin, the toolchains, the scripts).
+    # Not test/, analysis_test/, windows/, packaging/ (the release's), docs or the analyzer's configuration.
+    paths:
+      - "**/pubspec.*"
+      - "lib/**"
+      - "integration_test/**"
+      - "native/**"
+      - "linux/**"
+      - "third_party/**"
+      - "tools/**"
+      - "ci/**"
+      - "l10n.yaml"
+      - ".metadata"
   build:                                 # ci.yml / build, Linux leg: flutter build linux --release
     image: ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
     run: ci/build.sh
