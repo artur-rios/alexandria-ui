@@ -1,6 +1,6 @@
 # IR-15: the unit and widget suite, the integration suite, and the release build on Windows, the platform Jenkins
 # cannot run. The Linux half of each (and the analysis, which is not platform-dependent) is a Jenkins check now:
-# yggdrasil.yml, ci/analyze.sh, ci/test.sh, ci/integration.sh and ci/build.sh.
+# yggdrasil.yml, ci/test.sh (which runs ci/analyze.sh first) and ci/integration.sh (which ends with the release build).
 #
 # A fourth job, `Sandboxed page engine (linux)`, runs the one integration test Jenkins' containers cannot: the page viewer's
 # real Chromium sandbox (see below).
