@@ -767,6 +767,62 @@ void main() {
       await save(tester);
     }
 
+    // The source's text and the preview's content start and end on the page
+    // inset, as the bar's close glyph and the banners do: at the window's
+    // edges, and on both sides of the divider when the panes stand side by
+    // side.
+    for (final (width, split) in [
+      (1024.0, 'Stacked'),
+      (1440.0, 'SideBySide'),
+    ]) {
+      testWidgets('GivenTheEditorInAWindow${width.toInt()}Wide_WhenDrawn'
+          '_ThenItsPanes${split}StartAndEndOnThePageInset', (tester) async {
+        await openEditor(tester, surfaceSize: Size(width, 900));
+
+        final inset = tester
+            .element(find.byType(TextEditorScreen))
+            .bifrostPageInset;
+        final closeGlyph = tester.getRect(
+          inEditor(
+            find.descendant(
+              of: find.byType(AppBar),
+              matching: find.byIcon(Icons.close),
+            ),
+          ),
+        );
+        final text = tester.getRect(
+          find.descendant(of: editorField, matching: find.byType(EditableText)),
+        );
+        // A block of the preview spans its content's width.
+        final preview = tester.getRect(
+          inEditor(
+            find.descendant(
+              of: find.byType(Markdown),
+              matching: find.byType(Wrap),
+            ),
+          ).first,
+        );
+
+        expect(text.left, closeGlyph.left, reason: "the source's text");
+        expect(text.left, inset);
+        expect(preview.right, width - inset, reason: "the preview's end");
+        if (split == 'Stacked') {
+          expect(preview.left, inset, reason: "the preview's start");
+          expect(text.right, width - inset, reason: "the source's end");
+        } else {
+          final divider = tester.getRect(
+            inEditor(find.byType(VerticalDivider)),
+          );
+          expect(text.right, divider.left - inset, reason: "the source's end");
+          expect(
+            preview.left,
+            divider.right + inset,
+            reason: "the preview's start",
+          );
+        }
+      });
+    }
+
     testWidgets('GivenTheEditor_WhenDrawn_ThenItsSourceIsSetInBifrostsMono', (
       tester,
     ) async {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
@@ -252,9 +253,22 @@ class _Source extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(textEditorControllerProvider);
+    // The text starts and ends on the page inset, as the bar's glyphs and
+    // the banners do: the field's own content padding is part of it.
+    final inset = context.bifrostPageInset;
+    final content =
+        Theme.of(context).inputDecorationTheme.contentPadding?.resolve(
+          Directionality.of(context),
+        ) ??
+        EdgeInsets.zero;
 
     return Padding(
-      padding: const EdgeInsets.all(BifrostSpace.s16),
+      padding: EdgeInsets.fromLTRB(
+        math.max(0, inset - content.left),
+        BifrostSpace.s16,
+        math.max(0, inset - content.right),
+        BifrostSpace.s16,
+      ),
       child: TextField(
         controller: controller,
         enabled: !state.isSaving,
@@ -294,7 +308,11 @@ class _Preview extends ConsumerWidget {
 
     return Markdown(
       data: content,
-      padding: const EdgeInsets.all(BifrostSpace.s16),
+      // On the page inset at its sides, as the source's text is.
+      padding: EdgeInsets.symmetric(
+        horizontal: context.bifrostPageInset,
+        vertical: BifrostSpace.s16,
+      ),
       // Every colour and size comes from the theme, so the preview reads in
       // both of them (IR-10). No style sheet is passed: the package builds its
       // own from the SDK Material theme, which is a different `ThemeData` from
