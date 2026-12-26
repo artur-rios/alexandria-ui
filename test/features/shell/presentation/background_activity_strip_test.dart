@@ -776,8 +776,10 @@ void main() {
     // Decision 5: the row stays forty pixels. A run's two icon controls
     // (pause or resume, and cancel) are given 32 px, which their compact
     // density draws at 24, in the theme's padded target cut to the row (40
-    // across), as they were before the redesign. The other rows have none,
-    // and their one text button, when they have it, fits the row.
+    // across). Before the redesign they were shrink-wrapped, 24 px apart;
+    // the 40 px footprint is Bifrost's padded tap target since the theme
+    // swap, kept on purpose. The other rows have none, and their one text
+    // button, when they have it, fits the row.
     for (final (state, runs, justFinished, icons, texts) in [
       ('ARun', [processingRun], null, 2, 0),
       ('APausedRun', [pausedRun], null, 2, 0),
