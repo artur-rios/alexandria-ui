@@ -74,7 +74,7 @@ final List<_Pair> _pairs = [
   (
     name: 'accent on background',
     where: "the search's highlighted term",
-    foreground: (theme) => theme.colorScheme.primary,
+    foreground: (theme) => _bifrost(theme).accent,
     background: (theme) => _bifrost(theme).background,
     minimum: _text,
   ),
