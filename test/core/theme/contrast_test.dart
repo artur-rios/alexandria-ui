@@ -126,6 +126,15 @@ final List<_Pair> _pairs = [
     minimum: _icon,
   ),
   (
+    name: 'onAccent on the accent fill',
+    where:
+        "the label of a filled button on its fill: the editor's Save, Save "
+        'and close and Overwrite, and every other filled button',
+    foreground: (theme) => _bifrost(theme).onAccent,
+    background: (theme) => _bifrost(theme).accent,
+    minimum: _text,
+  ),
+  (
     name: 'accent on secondaryContainer',
     where: "the label of Dismiss on the editor's nothing-to-save banner",
     foreground: (theme) => _bifrost(theme).accent,
@@ -210,4 +219,63 @@ void main() {
       expect(failing, isEmpty, reason: failing.join('\n'));
     },
   );
+
+  // The pairs above compose Bifrost's accent and onAccent for the buttons'
+  // colours; the buttons themselves resolve theirs from the theme (a filled
+  // button from the colour scheme's primary and onPrimary, a text button
+  // from Bifrost's text button theme). Pinned here once, by drawing them, so
+  // that the list cannot drift from the widgets.
+  testWidgets('GivenEitherTheme_WhenAFilledAndATextButtonAreDrawn'
+      '_ThenTheyResolveTheColoursThePairsCompose', (tester) async {
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      final c = _bifrost(theme);
+      expect(theme.colorScheme.primary, c.accent, reason: 'primary');
+      expect(theme.colorScheme.onPrimary, c.onAccent, reason: 'onPrimary');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: Column(
+              children: [
+                FilledButton(onPressed: () {}, child: const Text('Fill')),
+                TextButton(onPressed: () {}, child: const Text('Text')),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Color? fillOf(Type button) => tester
+          .widget<Material>(
+            find
+                .descendant(
+                  of: find.byType(button),
+                  matching: find.byType(Material),
+                )
+                .first,
+          )
+          .color;
+      Color? labelOf(Type button) => tester
+          .widget<RichText>(
+            find.descendant(
+              of: find.byType(button),
+              matching: find.byType(RichText),
+            ),
+          )
+          .text
+          .style
+          ?.color;
+
+      final brightness = theme.brightness.name;
+      expect(fillOf(FilledButton), c.accent, reason: '$brightness fill');
+      expect(
+        labelOf(FilledButton),
+        c.onAccent,
+        reason: '$brightness filled label',
+      );
+      expect(labelOf(TextButton), c.accent, reason: '$brightness text');
+    }
+  });
 }
