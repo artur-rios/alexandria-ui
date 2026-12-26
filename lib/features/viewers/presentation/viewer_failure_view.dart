@@ -30,10 +30,11 @@ class ViewerFailureView extends ConsumerWidget {
   /// The file's name, for a message that names it.
   final String name;
 
-  /// The colour its icon, its words and its button are drawn in, when it is
-  /// drawn on a ground that is not the theme's: the comic and image viewers'
-  /// black surround passes its `onSurround` (Decision 6). Null draws it in
-  /// the theme's colours, on the page.
+  /// The colour its icon and its words are drawn in, when it is drawn on the
+  /// comic and image viewers' black surround, which passes its `onSurround`
+  /// (Decision 6); its button then takes the surround's look
+  /// (`surroundOutlinedButtonStyle`). Null draws it in the theme's colours,
+  /// on the page.
   final Color? foreground;
 
   @override
@@ -74,7 +75,7 @@ class ViewerFailureView extends ConsumerWidget {
                 OutlinedButton.icon(
                   style: foreground == null
                       ? null
-                      : outlinedButtonIn(foreground),
+                      : surroundOutlinedButtonStyle(context),
                   onPressed: () => ref
                       .read(indexRunsControllerProvider.notifier)
                       .startRefresh(),

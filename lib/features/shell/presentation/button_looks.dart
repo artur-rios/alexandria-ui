@@ -1,6 +1,8 @@
 import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/theme/playback_colors.dart';
+
 // The looks a button takes where it is used rather than from the theme, each
 // decided here once: with the purge section's own, the only `styleFrom` of the
 // application (Decision 22's named exception, `one_rule_test.dart`). A button
@@ -43,14 +45,21 @@ ButtonStyle destructiveButtonStyle(BuildContext context, ButtonKind kind) {
   };
 }
 
-/// An outlined button whose label, glyph and edge are all [foreground].
+/// The look of an outlined button drawn on the viewers' black surround, and
+/// of nothing else: its label, glyph and edge are the surround's own
+/// `onSurround` (`PlaybackColors`).
 ///
-/// For a button drawn on the viewers' black surround (`PlaybackColors`), the
-/// application's own artwork and no surface of Bifrost's, where the theme's
-/// label (the text colour) is near-black on black in the light theme: pass
-/// the surround's `onSurround` (Decision 6). Its edge is [foreground] in
-/// every state; it is meant for a button that is never disabled.
-ButtonStyle outlinedButtonIn(Color foreground) => OutlinedButton.styleFrom(
-  foregroundColor: foreground,
-  side: BorderSide(color: foreground),
-);
+/// The fourth named exception to the one rule (`one_rule_test.dart`). The
+/// surround is the application's own artwork, black in both themes, and no
+/// surface of Bifrost's: there the theme's label (the text colour) is
+/// near-black on black in the light theme (Decision 6). Its edge is
+/// `onSurround` in every state; it is meant for a button that is never
+/// disabled (the failure view's Rescan).
+ButtonStyle surroundOutlinedButtonStyle(BuildContext context) {
+  final foreground = context.playbackColors.onSurround;
+
+  return OutlinedButton.styleFrom(
+    foregroundColor: foreground,
+    side: BorderSide(color: foreground),
+  );
+}

@@ -116,7 +116,8 @@ final List<_Pair> _pairs = [
     name: 'accent on surround',
     where:
         "the loading indicator on the viewers' black surround, the image "
-        "viewer's Next button's fill on it",
+        "viewer's Next button's fill on it, and the focus ring of the "
+        "failure view's Rescan button on it (surroundOutlinedButtonStyle)",
     foreground: (theme) => _bifrost(theme).accent,
     background: (theme) => _playback(theme).surround,
     minimum: _icon,
