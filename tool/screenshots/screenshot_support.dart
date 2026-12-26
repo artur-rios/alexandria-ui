@@ -27,30 +27,23 @@ String captureName(String name, Brightness brightness, int width) =>
 
 Future<void>? _fontsLoading;
 
-/// Where the DejaVu faces are: the Debian image the harness runs in carries
-/// them.
-const String _dejaVu = '/usr/share/fonts/truetype/dejavu';
-
 /// What a run's text and icons are drawn with, said at the end of the run so
 /// a capture is never read as drawn in a font the application does not ship.
 final List<String> fontsUsed = <String>[];
 
 /// Loads the fonts a capture is drawn with, so text is drawn with letters and
-/// icons with glyphs instead of the test engine's boxes:
+/// icons with glyphs instead of the test engine's boxes: the Material icons
+/// and Bifrost's Geist and JetBrains Mono, all from the application's
+/// `FontManifest.json` (`loadBifrostFonts` registers every family there).
 ///
-/// * the Material icons, from the application's `FontManifest.json`;
-/// * Bifrost's Geist and JetBrains Mono, from the same manifest
-///   (`loadBifrostFonts` registers every family there): the theme's text is
-///   Geist, with JetBrains Mono as its one fallback;
-/// * DejaVu Sans Mono as `monospace`, the family the text editor still names
-///   until it takes `BifrostTextStyles.mono`.
+/// Nothing else: the test engine draws any family it does not know in its
+/// own boxes, without trying the style's fallbacks, where a desktop would
+/// fall back to the theme's JetBrains Mono and then to the system's fonts.
+/// So the text editor's source, which still asks for `monospace` (resolved
+/// under Bifrost's package by the theme's style it is copied from) until it
+/// takes `BifrostTextStyles.mono`, is boxes here.
 ///
-/// Nothing else: the test engine falls back to no font by itself, so a glyph
-/// neither Geist nor JetBrains Mono has is drawn as a box, where a desktop
-/// would draw it in a font of the system's.
-///
-/// Fails unless the icons are found; the DejaVu faces are optional, and their
-/// absence is said in [fontsUsed]. Call it once, before the first frame;
+/// Fails unless the icons are found. Call it once, before the first frame;
 /// calling it again does nothing more.
 ///
 /// The one place the fonts are chosen.
@@ -81,25 +74,7 @@ Future<void> _loadFonts() async {
   fontsUsed.add(
     'text: Geist and JetBrains Mono (bifrost_ui, the application bundle)',
   );
-
-  final mono = [
-    for (final face in ['DejaVuSansMono.ttf', 'DejaVuSansMono-Bold.ttf'])
-      File('$_dejaVu/$face'),
-  ].where((file) => file.existsSync()).toList();
-  if (mono.isEmpty) {
-    fontsUsed.add('monospace: none (no DejaVu under $_dejaVu)');
-    return;
-  }
-  final loader = FontLoader('monospace');
-  for (final file in mono) {
-    loader.addFont(_bytesOf(file));
-  }
-  await loader.load();
-  fontsUsed.add('monospace: ${mono.map((file) => file.path).join(', ')}');
 }
-
-Future<ByteData> _bytesOf(File file) async =>
-    ByteData.sublistView(await file.readAsBytes());
 
 // --- Captures ---------------------------------------------------------------
 

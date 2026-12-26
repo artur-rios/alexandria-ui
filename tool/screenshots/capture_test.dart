@@ -31,11 +31,10 @@
 //   state is an EPUB chapter, drawn by the HTML renderer.
 // - Real video frames: the video surface is an empty box over the black
 //   surround, and the engine is the suite's fake player.
-// - Fonts the application does not bundle: text is Bifrost's Geist (with
-//   JetBrains Mono as its fallback), as the application ships it; the
-//   editor's `monospace` is DejaVu Sans Mono from the image until it takes
-//   Bifrost's mono; a glyph none of them has is a box (see
-//   `loadScreenshotFonts`).
+// - Fonts the application does not bundle: text is Bifrost's Geist and
+//   JetBrains Mono, as the application ships them; a family the test engine
+//   does not know (the text editor's `monospace`, until it takes Bifrost's
+//   mono) and a glyph neither font has are boxes (see `loadScreenshotFonts`).
 //
 // The harness lives outside `test/` on purpose: `ci/unit-suite.sh` reads
 // `test/` only, so the suite never runs it, and it asserts nothing about the
