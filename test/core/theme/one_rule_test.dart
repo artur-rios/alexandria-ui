@@ -15,16 +15,17 @@ void main() {
   /// Every `styleFrom(` the application is allowed, and why. Bifrost's theme
   /// has no destructive style yet, so a button that deletes, removes,
   /// discards or stops something takes `error` and `onError` itself
-  /// (Decision 19); and a button drawn on the viewers' black surround, which
-  /// is the application's own artwork and not a Bifrost surface (Decision 6),
-  /// takes the surround's own foreground, from the one place that builds the
-  /// looks a button takes by hand.
+  /// (Decision 19), from the one place that builds that look; and a button
+  /// drawn on the viewers' black surround, which is the application's own
+  /// artwork and not a Bifrost surface (Decision 6), takes the surround's own
+  /// foreground from that same place.
   const styleFromAllowed = <String, String>{
     'lib/features/lifecycle/presentation/purge_on_disk_section.dart':
         'the purge deletes files from the disk: the destructive look',
     'lib/features/shell/presentation/button_looks.dart':
-        "a button drawn in the surround's foreground on the viewers' black "
-        'surround',
+        "the destructive look of every caller (the editor's Discard first), "
+        "and a button drawn in the surround's foreground on the viewers' "
+        'black surround',
   };
 
   /// What no file may write, and why.

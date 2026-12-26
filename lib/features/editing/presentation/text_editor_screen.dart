@@ -12,6 +12,10 @@ import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../../../core/theme/breakpoints.dart';
 import '../../catalog/domain/catalog_file.dart';
+import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/button_looks.dart';
+import '../../shell/presentation/dialog_page.dart';
+import '../../shell/presentation/icon_beside_text.dart';
 import '../application/text_editor_controller.dart';
 
 /// The Markdown and text editor (UC-18, FR-ME-07).
@@ -133,43 +137,40 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
     TextEditorState state,
     TextEditorController editor,
   ) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(state.name),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          tooltip: l10n.editorClose,
-          onPressed: () {
-            // AF-02: leaving with unsaved changes asks first.
-            if (editor.close()) Navigator.of(context).pop();
-          },
-        ),
-        actions: [
-          if (state.isDirty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: BifrostSpace.s8),
-              child: Center(child: Text(l10n.editorUnsaved)),
-            ),
-          Padding(
-            padding: const EdgeInsets.only(right: BifrostSpace.s16),
-            child: FilledButton.icon(
-              onPressed: state.isSaving || state.stage == EditorStage.loadFailed
-                  ? null
-                  : () => unawaited(editor.save()),
-              icon: state.isSaving
-                  ? const SizedBox(
-                      width: BifrostSpace.s16,
-                      height: BifrostSpace.s16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.save_outlined),
-              label: Text(l10n.editorSave),
-            ),
-          ),
-        ],
+    return DialogPage(
+      compactBar: true,
+      inset: false,
+      title: Text(state.name),
+      leading: IconButton(
+        icon: const Icon(Icons.close),
+        tooltip: l10n.editorClose,
+        onPressed: () {
+          // AF-02: leaving with unsaved changes asks first.
+          if (editor.close()) Navigator.of(context).pop();
+        },
       ),
+      actions: [
+        if (state.isDirty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: BifrostSpace.s8),
+            child: Center(child: Text(l10n.editorUnsaved)),
+          ),
+        FilledButton.icon(
+          onPressed: state.isSaving || state.stage == EditorStage.loadFailed
+              ? null
+              : () => unawaited(editor.save()),
+          icon: state.isSaving
+              ? const SizedBox(
+                  width: BifrostSpace.s16,
+                  height: BifrostSpace.s16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.save_outlined),
+          label: Text(l10n.editorSave),
+        ),
+      ],
       body: switch (state.stage) {
-        EditorStage.loading => const Center(child: CircularProgressIndicator()),
+        EditorStage.loading => const ShellLoadingView(),
         EditorStage.loadFailed => _LoadFailed(state: state),
         _ => Column(
           children: [
@@ -181,7 +182,7 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
                 when state.question == EditorQuestion.none)
               _Banner(
                 message: failure.localizedMessage(l10n),
-                isError: true,
+                kind: _BannerKind.failure,
                 onDismiss: editor.dismissQuestion,
               ),
             Expanded(child: _SourceAndPreview(controller: _controller)),
@@ -240,7 +241,6 @@ class _Source extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(textEditorControllerProvider);
-    final theme = Theme.of(context);
 
     return Padding(
       padding: const EdgeInsets.all(BifrostSpace.s16),
@@ -253,8 +253,18 @@ class _Source extends ConsumerWidget {
         textAlignVertical: TextAlignVertical.top,
         // The source is text about text: a monospaced face is what makes
         // Markdown's indentation and fences readable as structure.
-        style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
-        decoration: const InputDecoration(border: InputBorder.none),
+        style: BifrostTextStyles.mono,
+        // The pane is the page's content, not a field in a form: no outline
+        // in any state, focused included (the caret shows where the owner
+        // is). Every border is said, since the theme draws one for each.
+        decoration: const InputDecoration(
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+        ),
         onChanged: ref.read(textEditorControllerProvider.notifier).edit,
       ),
     );
@@ -299,20 +309,23 @@ class _Question extends StatelessWidget {
       // AF-01: there was nothing to write.
       EditorQuestion.nothingToSave => _Banner(
         message: l10n.editorNothingToSave,
+        kind: _BannerKind.information,
         onDismiss: editor.dismissQuestion,
       ),
 
       // AF-02: save, discard, or cancel.
       EditorQuestion.leavingWithUnsavedChanges => _Banner(
         message: l10n.editorLeaveUnsaved,
-        isError: true,
+        kind: _BannerKind.warning,
         onDismiss: editor.dismissQuestion,
         actions: [
           TextButton(
             onPressed: editor.dismissQuestion,
             child: Text(l10n.cancel),
           ),
+          // The one answer that loses the owner's text (Decision 19).
           TextButton(
+            style: destructiveButtonStyle(context, ButtonKind.text),
             onPressed: editor.discardAndClose,
             child: Text(l10n.editorDiscard),
           ),
@@ -323,10 +336,12 @@ class _Question extends StatelessWidget {
         ],
       ),
 
-      // AF-05: the file changed on disk since it was read.
+      // AF-05: the file changed on disk since it was read. Either answer
+      // loses one version, so neither takes the destructive look: the banner
+      // is the warning.
       EditorQuestion.changedOnDisk => _Banner(
         message: l10n.editorChangedOnDisk,
-        isError: true,
+        kind: _BannerKind.warning,
         onDismiss: editor.dismissQuestion,
         actions: [
           TextButton(
@@ -344,7 +359,7 @@ class _Question extends StatelessWidget {
       // the owner says otherwise.
       EditorQuestion.recordIsGone => _Banner(
         message: l10n.editorRecordGone,
-        isError: true,
+        kind: _BannerKind.failure,
         onDismiss: editor.dismissQuestion,
       ),
 
@@ -353,53 +368,81 @@ class _Question extends StatelessWidget {
   }
 }
 
+/// What a banner says: something to know, a question with something at
+/// stake, or something that failed.
+enum _BannerKind { information, warning, failure }
+
 /// A message across the top of the editor, with whatever it needs answering.
+///
+/// On its container as before (a warning and a failure on the error one),
+/// its words after the icon of its kind, so that colour never tells it
+/// alone.
 class _Banner extends StatelessWidget {
   const _Banner({
     required this.message,
-    this.isError = false,
+    required this.kind,
     this.onDismiss,
     this.actions = const [],
   });
 
   final String message;
-  final bool isError;
+  final _BannerKind kind;
   final VoidCallback? onDismiss;
   final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final background = isError
+    final colours = BifrostColors.of(context);
+    final onErrorContainer = kind != _BannerKind.information;
+    final background = onErrorContainer
         ? theme.colorScheme.errorContainer
         : theme.colorScheme.secondaryContainer;
-    final foreground = isError
+    final foreground = onErrorContainer
         ? theme.colorScheme.onErrorContainer
         : theme.colorScheme.onSecondaryContainer;
+    final (icon, colour) = switch (kind) {
+      _BannerKind.information => (Icons.info_outline, colours.info),
+      _BannerKind.warning => (Icons.warning_amber, colours.warning),
+      _BannerKind.failure => (Icons.error_outline, colours.error),
+    };
 
-    return Material(
-      color: background,
-      child: Padding(
-        padding: const EdgeInsets.all(BifrostSpace.s16),
-        child: Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          alignment: WrapAlignment.spaceBetween,
-          spacing: BifrostSpace.s16,
-          runSpacing: BifrostSpace.s8,
-          children: [
-            Text(message, style: TextStyle(color: foreground)),
-            Wrap(
-              spacing: BifrostSpace.s8,
-              children: [
-                ...actions,
-                if (onDismiss != null && actions.isEmpty)
-                  TextButton(
-                    onPressed: onDismiss,
-                    child: Text(AppLocalizations.of(context).editorDismiss),
-                  ),
-              ],
-            ),
-          ],
+    // Across the whole editor, as a banner is, however short its words.
+    return SizedBox(
+      width: double.infinity,
+      child: Material(
+        color: background,
+        child: Padding(
+          padding: const EdgeInsets.all(BifrostSpace.s16),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            spacing: BifrostSpace.s16,
+            runSpacing: BifrostSpace.s8,
+            children: [
+              // As wide as its words where they fit beside the answers, and
+              // wrapping at the banner's width where they do not.
+              IntrinsicWidth(
+                child: IconBesideText(
+                  text: message,
+                  icon: icon,
+                  colour: colour,
+                  style: TextStyle(color: foreground),
+                ),
+              ),
+              Wrap(
+                spacing: BifrostSpace.s8,
+                children: [
+                  ...actions,
+                  if (onDismiss != null && actions.isEmpty)
+                    TextButton(
+                      onPressed: onDismiss,
+                      child: Text(AppLocalizations.of(context).editorDismiss),
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -407,6 +450,9 @@ class _Banner extends StatelessWidget {
 }
 
 /// What is shown when the content could not be read at all.
+///
+/// Bifrost's error state: a title and the reason under it, as before, with
+/// no button, since nothing here can try again.
 class _LoadFailed extends StatelessWidget {
   const _LoadFailed({required this.state});
 
@@ -415,36 +461,11 @@ class _LoadFailed extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final failure = state.failure;
 
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(BifrostSpace.s32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.error_outline,
-              color: theme.colorScheme.error,
-              size: BifrostSpace.s32,
-            ),
-            const SizedBox(height: BifrostSpace.s16),
-            Text(
-              l10n.editorCouldNotRead,
-              style: theme.textTheme.titleMedium,
-              textAlign: TextAlign.center,
-            ),
-            if (failure != null) ...[
-              const SizedBox(height: BifrostSpace.s8),
-              Text(
-                failure.localizedMessage(l10n),
-                style: theme.textTheme.bodySmall,
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ],
-        ),
+    return ShellStateScroll(
+      child: BifrostErrorState(
+        title: l10n.editorCouldNotRead,
+        message: state.failure?.localizedMessage(l10n),
       ),
     );
   }

@@ -57,17 +57,26 @@ final List<_Pair> _pairs = [
     name: 'onErrorContainer on errorContainer',
     where:
         "the video form's marking warning, the preferences' unsaved notice, "
-        "the editor's conflict banner",
+        "the words of the editor's warning and failure banners",
     foreground: (theme) => theme.colorScheme.onErrorContainer,
     background: (theme) => theme.colorScheme.errorContainer,
     minimum: _text,
   ),
   (
     name: 'error on errorContainer',
-    where: "the comic viewer's skipped pages (a failure's line)",
+    where:
+        "the comic viewer's skipped pages (a failure's line), the editor's "
+        'Discard on its leaving banner (the destructive look)',
     foreground: (theme) => _bifrost(theme).error,
     background: (theme) => theme.colorScheme.errorContainer,
     minimum: _text,
+  ),
+  (
+    name: 'warning on errorContainer',
+    where: "the icon of the editor's leaving and changed-on-disk banners",
+    foreground: (theme) => _bifrost(theme).warning,
+    background: (theme) => theme.colorScheme.errorContainer,
+    minimum: _icon,
   ),
   (
     name: 'onSecondaryContainer on secondaryContainer',
@@ -80,7 +89,9 @@ final List<_Pair> _pairs = [
   ),
   (
     name: 'info on secondaryContainer',
-    where: "the icon of the page viewer's sandbox and script notices",
+    where:
+        "the icon of the editor's nothing-to-save banner and of the page "
+        "viewer's sandbox and script notices",
     foreground: (theme) => _bifrost(theme).info,
     background: (theme) => theme.colorScheme.secondaryContainer,
     minimum: _icon,
@@ -93,6 +104,13 @@ final List<_Pair> _pairs = [
     foreground: (theme) => _bifrost(theme).warning,
     background: (theme) => theme.colorScheme.secondaryContainer,
     minimum: _icon,
+  ),
+  (
+    name: 'onError on error',
+    where: 'the label of a destructive filled button (button_looks.dart)',
+    foreground: (theme) => _bifrost(theme).onError,
+    background: (theme) => _bifrost(theme).error,
+    minimum: _text,
   ),
   (
     name: 'accent on surround',
