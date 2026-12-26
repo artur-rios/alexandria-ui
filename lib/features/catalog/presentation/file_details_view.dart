@@ -109,12 +109,21 @@ class _Details extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         _Section(l10n.detailsState),
-        // A file that cannot be reached is said as a failure's line, its
-        // icon beside its words, so the colour does not carry it alone.
-        if (details.canReachTheFile)
-          Text(state, style: theme.textTheme.bodyMedium)
+        // A record the owner deleted is a state, not a failure: its icon
+        // beside its words in the text colour. A file that cannot be
+        // reached is said as a failure's line. Either way the icon, not the
+        // colour alone, tells it.
+        if (details.isDeleted)
+          IconBesideText(
+            text: state,
+            icon: Icons.delete_outline,
+            colour: theme.colorScheme.onSurfaceVariant,
+            style: theme.textTheme.bodyMedium,
+          )
+        else if (details.isMissing)
+          IconBesideText.error(state, style: theme.textTheme.bodyMedium)
         else
-          IconBesideText.error(state, style: theme.textTheme.bodyMedium),
+          Text(state, style: theme.textTheme.bodyMedium),
 
         // AF-02: shown as deleted, with the restore offered here rather than
         // only in the deleted-items view — the owner is already looking at

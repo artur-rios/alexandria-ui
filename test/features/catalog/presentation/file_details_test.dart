@@ -652,28 +652,46 @@ void main() {
       });
     }
 
-    for (final (given, deleted, missing, state) in [
-      ('AMissing', false, true, 'missing'),
-      ('ADeleted', true, false, 'deleted'),
-      ('ADeletedAndMissing', true, true, 'deleted'),
-    ]) {
-      testWidgets('Given${given}File_WhenItsDetailsAreDrawn'
-          '_ThenTheStateIsAnIconBesideItsWords', (tester) async {
-        // A file that cannot be reached: its state is a failure's line, its
-        // icon beside its words, so the colour does not carry it alone.
-        await openDetails(
-          tester,
-          outcome: aFileThatIs(deleted: deleted, missing: missing),
-        );
-        final l10n = localizations(tester);
+    testWidgets('GivenAMissingFile_WhenItsDetailsAreDrawn'
+        '_ThenTheStateIsAFailuresLine', (tester) async {
+      // A file that cannot be reached: its state is a failure's line, its
+      // icon beside its words, so the colour does not carry it alone.
+      await openDetails(tester, outcome: aFileThatIs(missing: true));
 
-        tester.expectAFailuresLine(
-          FileDetailsView,
-          state == 'missing'
-              ? l10n.detailsStateMissing
-              : l10n.detailsStateDeleted,
-        );
-      });
+      tester.expectAFailuresLine(
+        FileDetailsView,
+        localizations(tester).detailsStateMissing,
+      );
+    });
+
+    for (final (given, missing) in [
+      ('ADeleted', false),
+      ('ADeletedAndMissing', true),
+    ]) {
+      for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+        final name = mode == ThemeMode.light ? 'Light' : 'Dark';
+        testWidgets('Given${given}File_WhenItsDetailsAreDrawn'
+            '_ThenTheStateIsADeleteIconBesideWordsInTheTextColour ($name)', (
+          tester,
+        ) async {
+          // A record the owner deleted is a state, not a failure: an icon
+          // beside its words, neither in the error colour.
+          await openDetails(
+            tester,
+            themeMode: mode,
+            outcome: aFileThatIs(deleted: true, missing: missing),
+          );
+          final context = tester.element(find.byType(FileDetailsView));
+
+          tester.expectALine(
+            FileDetailsView,
+            localizations(tester).detailsStateDeleted,
+            icon: Icons.delete_outline,
+            iconColour: Theme.of(context).colorScheme.onSurfaceVariant,
+            wordsColour: BifrostColors.of(context).text,
+          );
+        });
+      }
     }
 
     testWidgets('GivenAFileThatCanBeReached_WhenItsDetailsAreDrawn'

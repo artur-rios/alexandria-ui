@@ -205,6 +205,13 @@ final List<_Pair> _pairs = [
     minimum: _icon,
   ),
   (
+    name: 'onSurfaceVariant on the dialog',
+    where: "the icon of a deleted record's state in its details",
+    foreground: (theme) => theme.colorScheme.onSurfaceVariant,
+    background: (theme) => theme.dialogTheme.backgroundColor!,
+    minimum: _icon,
+  ),
+  (
     name: 'accent on background',
     where: "the search's highlighted term",
     foreground: (theme) => _bifrost(theme).accent,
