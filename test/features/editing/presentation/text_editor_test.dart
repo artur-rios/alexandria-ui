@@ -1064,17 +1064,34 @@ void main() {
     );
 
     for (final width in [1024.0, 1440.0]) {
-      for (final (name, ask, words, last) in [
+      for (final (name, ask, words, lastType, last) in [
+        // One answer, beside the words.
+        (
+          'NothingToSave',
+          (WidgetTester tester, {Size? size}) async {
+            await openEditor(
+              tester,
+              surfaceSize: size ?? const Size(1440, 1000),
+            );
+            await save(tester);
+          },
+          (AppLocalizations l10n) => l10n.editorNothingToSave,
+          TextButton,
+          (AppLocalizations l10n) => l10n.editorDismiss,
+        ),
+        // Several answers, on their own line.
         (
           'TheLeavingQuestion',
           leaveUnsaved,
           (AppLocalizations l10n) => l10n.editorLeaveUnsaved,
+          FilledButton,
           (AppLocalizations l10n) => l10n.editorSaveAndClose,
         ),
         (
           'TheChangedOnDiskQuestion',
           changedOnDisk,
           (AppLocalizations l10n) => l10n.editorChangedOnDisk,
+          FilledButton,
           (AppLocalizations l10n) => l10n.editorOverwrite,
         ),
       ]) {
@@ -1101,7 +1118,7 @@ void main() {
             inEditor(find.widgetWithText(IconBesideText, words(l10n))),
           );
           final lastAnswer = tester.getRect(
-            inEditor(find.widgetWithText(FilledButton, last(l10n))),
+            inEditor(find.widgetWithText(lastType, last(l10n))),
           );
 
           expect(closeGlyph.left, inset, reason: "the bar's close glyph");
