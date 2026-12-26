@@ -11,12 +11,12 @@ import '../../catalog/domain/catalog_file.dart';
 import '../../editing/presentation/text_editor_screen.dart';
 import '../../shell/presentation/async_state_view.dart';
 import '../../shell/presentation/dialog_page.dart';
-import '../../shell/presentation/icon_beside_text.dart';
 import '../application/page_viewer_controller.dart';
 import '../domain/file_viewer.dart';
 import 'chromium_page.dart';
 import 'page_widget_factory.dart';
 import 'viewer_failure_view.dart';
+import 'viewer_notice.dart';
 
 /// The page viewer (UC-25, FR-VW-05, FR-VW-06).
 ///
@@ -220,7 +220,6 @@ class _Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
 
     final message = switch (kind) {
       _NoticeKind.engineSandbox => l10n.pageEngineSandboxUnavailable,
@@ -229,36 +228,26 @@ class _Notice extends StatelessWidget {
       _NoticeKind.missingAssets => l10n.pageMissingAssets(detail ?? ''),
     };
 
-    final colours = BifrostColors.of(context);
-
-    return Container(
-      width: double.infinity,
-      color: theme.colorScheme.secondaryContainer,
-      padding: const EdgeInsets.symmetric(
-        horizontal: BifrostSpace.s16,
-        vertical: BifrostSpace.s4,
-      ),
-      // Each notice keeps its own glyph, in the colour of what it is: the
-      // machine's sandbox and the script are things to know, the markup and
-      // the pictures are things the page lost. None is a failure: the page
-      // is drawn.
-      child: IconBesideText(
+    // Each notice keeps its own glyph, in the colour of what it is: the
+    // machine's sandbox and the script are things to know, the markup and the
+    // pictures are things the page lost.
+    return switch (kind) {
+      _NoticeKind.engineSandbox => ViewerNotice.information(
         text: message,
-        icon: switch (kind) {
-          _NoticeKind.engineSandbox => Icons.shield_outlined,
-          _NoticeKind.script => Icons.code_off_outlined,
-          _NoticeKind.malformed => Icons.warning_amber_outlined,
-          _NoticeKind.missingAssets => Icons.image_not_supported_outlined,
-        },
-        colour: switch (kind) {
-          _NoticeKind.engineSandbox || _NoticeKind.script => colours.info,
-          _NoticeKind.malformed || _NoticeKind.missingAssets => colours.warning,
-        },
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: theme.colorScheme.onSecondaryContainer,
-        ),
-        iconSize: BifrostSpace.s16,
+        icon: Icons.shield_outlined,
       ),
-    );
+      _NoticeKind.script => ViewerNotice.information(
+        text: message,
+        icon: Icons.code_off_outlined,
+      ),
+      _NoticeKind.malformed => ViewerNotice.warning(
+        text: message,
+        icon: Icons.warning_amber_outlined,
+      ),
+      _NoticeKind.missingAssets => ViewerNotice.warning(
+        text: message,
+        icon: Icons.image_not_supported_outlined,
+      ),
+    };
   }
 }

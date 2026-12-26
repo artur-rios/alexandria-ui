@@ -12,6 +12,7 @@ import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
 import 'package:alexandria_ui/features/viewers/domain/page_content.dart';
 import 'package:alexandria_ui/features/viewers/presentation/page_viewer_screen.dart';
 import 'package:alexandria_ui/features/viewers/presentation/viewer_failure_view.dart';
+import 'package:alexandria_ui/features/viewers/presentation/viewer_notice.dart';
 import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -626,6 +627,11 @@ void main() {
             find.widgetWithText(IconBesideText, message),
           );
           expect(line, findsOneWidget, reason: message);
+          expect(
+            find.ancestor(of: line, matching: find.byType(ViewerNotice)),
+            findsOneWidget,
+            reason: "the viewers' shared notice: $message",
+          );
           final drawn = tester.widget<IconBesideText>(line);
           expect(drawn.icon, icon, reason: message);
           expect(drawn.colour, colour, reason: message);

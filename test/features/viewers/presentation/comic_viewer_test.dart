@@ -9,6 +9,8 @@ import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
 import 'package:alexandria_ui/features/viewers/application/comic_viewer_controller.dart';
 import 'package:alexandria_ui/features/viewers/domain/file_viewer.dart';
 import 'package:alexandria_ui/features/viewers/presentation/comic_viewer_screen.dart';
+import 'package:alexandria_ui/features/viewers/presentation/viewer_notice.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -494,25 +496,40 @@ void main() {
     });
 
     testWidgets(
-      'GivenASkippedPagesStripInAComic_WhenDrawn_ThenItIsAnIconBesideItsWords',
+      'GivenASkippedPageInAComic_WhenDrawn_ThenItIsThePageViewersWarningNotice',
       (tester) async {
         await open(tester, comics: FakeComicGateway()..undecodable.add(2));
         await tester.tap(find.byIcon(Icons.chevron_right));
         await tester.pumpAndSettle();
 
+        // A comic with a page skipped is still being read: the line is the
+        // page viewer's warning notice, one form for both viewers.
+        final screen = tester.element(find.byType(ComicViewerScreen));
+        final theme = Theme.of(screen);
         final message = messages(tester).comicPagesSkipped('2');
-        tester.expectAFailuresLine(ComicViewerScreen, message);
+        final line = tester.inPage(
+          ComicViewerScreen,
+          find.widgetWithText(IconBesideText, message),
+        );
+        expect(line, findsOneWidget);
         expect(
-          tester.surfaceAround(
-            tester.inPage(
-              ComicViewerScreen,
-              find.widgetWithText(IconBesideText, message),
-            ),
+          find.ancestor(of: line, matching: find.byType(ViewerNotice)),
+          findsOneWidget,
+          reason: "the page viewer's notice, shared",
+        );
+        final drawn = tester.widget<IconBesideText>(line);
+        expect(drawn.icon, Icons.broken_image_outlined);
+        expect(drawn.colour, BifrostColors.of(screen).warning);
+        expect(
+          tester.wordsColourOf(
+            find.descendant(of: line, matching: find.text(message)),
           ),
-          Theme.of(
-            tester.element(find.byType(ComicViewerScreen)),
-          ).colorScheme.errorContainer,
-          reason: 'the strip keeps its container',
+          theme.colorScheme.onSecondaryContainer,
+        );
+        expect(
+          tester.surfaceAround(line),
+          theme.colorScheme.secondaryContainer,
+          reason: "the notice's container",
         );
       },
     );

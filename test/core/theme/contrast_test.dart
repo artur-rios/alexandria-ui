@@ -65,8 +65,8 @@ final List<_Pair> _pairs = [
   (
     name: 'error on errorContainer',
     where:
-        "the comic viewer's skipped pages (a failure's line), the editor's "
-        'Discard on its leaving banner (the destructive look)',
+        "the editor's Discard on its leaving banner (the destructive look), "
+        "the icon of the editor's record-gone and disk-failure banners",
     foreground: (theme) => _bifrost(theme).error,
     background: (theme) => theme.colorScheme.errorContainer,
     minimum: _text,
@@ -81,8 +81,9 @@ final List<_Pair> _pairs = [
   (
     name: 'onSecondaryContainer on secondaryContainer',
     where:
-        "the left menu's selected entry, the editor's banner, the page "
-        "viewer's notice, a library's run status",
+        "the left menu's selected entry, the editor's banner, the viewers' "
+        "notice (the page viewer's, the comic viewer's skipped pages), a "
+        "library's run status",
     foreground: (theme) => theme.colorScheme.onSecondaryContainer,
     background: (theme) => theme.colorScheme.secondaryContainer,
     minimum: _text,
@@ -100,7 +101,7 @@ final List<_Pair> _pairs = [
     name: 'warning on secondaryContainer',
     where:
         "the icon of the page viewer's malformed-markup and missing-assets "
-        'notices',
+        "notices and of the comic viewer's skipped pages (ViewerNotice)",
     foreground: (theme) => _bifrost(theme).warning,
     background: (theme) => theme.colorScheme.secondaryContainer,
     minimum: _icon,

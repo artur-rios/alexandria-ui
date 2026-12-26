@@ -11,10 +11,10 @@ import '../../../core/theme/playback_colors.dart';
 import '../../catalog/domain/catalog_file.dart';
 import '../../shell/presentation/async_state_view.dart';
 import '../../shell/presentation/dialog_page.dart';
-import '../../shell/presentation/icon_beside_text.dart';
 import '../application/comic_viewer_controller.dart';
 import '../domain/file_viewer.dart';
 import 'viewer_failure_view.dart';
+import 'viewer_notice.dart';
 
 /// The comic viewer (UC-23, FR-VW-03).
 class ComicViewerScreen extends ConsumerWidget {
@@ -187,23 +187,14 @@ class _PageBar extends ConsumerWidget {
         children: [
           // AF-04: the gap is marked rather than silently jumped — a comic
           // missing a page is something the owner should know about their file.
+          // A comic with a page skipped is still being read, so the line is
+          // the page viewer's warning notice: something the file lost.
           if (state.skipped.isNotEmpty)
-            Container(
-              width: double.infinity,
-              color: theme.colorScheme.errorContainer,
-              padding: const EdgeInsets.symmetric(
-                horizontal: BifrostSpace.s16,
-                vertical: BifrostSpace.s4,
+            ViewerNotice.warning(
+              text: l10n.comicPagesSkipped(
+                (state.skipped.toList()..sort()).join(', '),
               ),
-              // A page that would not decode is a failure, said in a line:
-              // the icon tells it as well as the colour.
-              child: IconBesideText.error(
-                l10n.comicPagesSkipped(
-                  (state.skipped.toList()..sort()).join(', '),
-                ),
-                style: theme.textTheme.bodySmall,
-                iconSize: BifrostSpace.s16,
-              ),
+              icon: Icons.broken_image_outlined,
             ),
 
           Padding(
