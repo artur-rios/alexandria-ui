@@ -1244,6 +1244,194 @@ void main() {
     }
   });
 
+  group('the listing, drawn from Bifrost', () {
+    for (final (name, layout) in [
+      ('List', ViewLayout.list),
+      ('DetailedList', ViewLayout.detailedList),
+    ]) {
+      testWidgets(
+        'GivenFoldersAboveFiles_WhenDrawnIn${name}_ThenAFolderRowIsAsHighAsAFileRow',
+        (tester) async {
+          await open(
+            tester,
+            settings: InMemorySettingsStore(
+              rechecksAtStartup: false,
+              values: {
+                'libraryView': jsonEncode({'layout': layout.name}),
+              },
+            ),
+            levels: {
+              '': level(
+                '',
+                folders: ['Art'],
+                files: [
+                  syllabus,
+                  aFile(
+                    uuid: 'track',
+                    name: 'a.flac',
+                    type: FileType.audio,
+                    tags: const MusicMetadata(
+                      title: 'First',
+                      artist: 'Band',
+                      album: 'Record',
+                    ),
+                    durationSeconds: 245,
+                  ),
+                ],
+              ),
+            },
+          );
+
+          double rowHeight(String text) => tester
+              .getSize(
+                find
+                    .ancestor(
+                      of: inView(find.text(text)),
+                      matching: find.byType(ListTile),
+                    )
+                    .first,
+              )
+              .height;
+
+          expect(rowHeight('Art'), rowHeight('Syllabus.epub'));
+          expect(rowHeight('Art'), rowHeight('First'));
+          expect(rowHeight('Art'), greaterThanOrEqualTo(BifrostSizes.row));
+        },
+      );
+    }
+
+    for (final layout in ViewLayout.values) {
+      testWidgets(
+        'GivenALibraryScrolledToItsEnd_WhenDrawnInEachLayout_ThenTheLastRowEnds24PixelsAboveThePanelsEdge'
+        ' (${layout.name})',
+        (tester) async {
+          await open(
+            tester,
+            settings: InMemorySettingsStore(
+              rechecksAtStartup: false,
+              values: {
+                'libraryView': jsonEncode({'layout': layout.name}),
+              },
+            ),
+            levels: {
+              '': level(
+                '',
+                folders: ['a-folder'],
+                files: [
+                  for (var index = 1; index <= 80; index++)
+                    aFile(
+                      uuid: 'clip-$index',
+                      name: 'Clip ${index.toString().padLeft(3, '0')}.mp4',
+                      type: FileType.video,
+                    ),
+                ],
+              ),
+            },
+          );
+
+          final listing = tester.state<ScrollableState>(
+            // The listing's: the notices above it scroll only when they must.
+            inView(find.byType(Scrollable)).last,
+          );
+          listing.position.jumpTo(listing.position.maxScrollExtent);
+          await tester.pumpAndSettle();
+
+          final last = find.ancestor(
+            of: inView(find.text('Clip 080.mp4')),
+            matching: find.byType(
+              layout == ViewLayout.grid ? FileTile : FileRow,
+            ),
+          );
+          final panel = find
+              .ancestor(
+                of: find.byType(ShellContentArea),
+                matching: find.byType(BifrostPanel),
+              )
+              .first;
+          expect(
+            tester.getRect(panel).bottom - tester.getRect(last).bottom,
+            BifrostSpace.s24,
+          );
+        },
+      );
+    }
+  });
+
+  group('empty states, drawn from Bifrost', () {
+    for (final (name, folders, filtered) in [
+      ('AnEmptyLibrary', const <String>[], false),
+      ('AnEmptyFolder', const ['empty'], false),
+      ('NoFileOfTheChosenType', const <String>[], true),
+    ]) {
+      testWidgets(
+        'Given${name}_WhenDrawn_ThenItIsBifrostsEmptyStateWithTodaysWords',
+        (tester) async {
+          await open(
+            tester,
+            levels: {
+              '': level(
+                '',
+                folders: folders,
+                files: filtered ? [syllabus] : const [],
+              ),
+              'empty': level('empty'),
+            },
+          );
+          final l10n = messages(tester);
+          if (folders.isNotEmpty) {
+            await tester.tap(inView(find.text('empty')));
+            await tester.pumpAndSettle();
+          }
+          if (filtered) {
+            await choose(
+              tester,
+              l10n.libraryTypeAll,
+              l10n.destinationComicBooks,
+            );
+          }
+
+          final sentence = filtered
+              ? l10n.libraryNoneComicBooks
+              : folders.isEmpty
+              ? l10n.libraryEmptyRoot
+              : l10n.libraryEmptyFolder;
+          final state = find.ancestor(
+            of: inView(find.text(sentence)),
+            matching: find.byType(BifrostEmptyState),
+          );
+          expect(state, findsOneWidget);
+          if (filtered) {
+            // In the listing, under whatever folders it holds, with the way
+            // back to every file.
+            expect(
+              find.descendant(
+                of: state,
+                matching: find.widgetWithIcon(
+                  FilledButton,
+                  Icons.filter_alt_off_outlined,
+                ),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: state,
+                matching: find.text(l10n.libraryTypeFilterClear),
+              ),
+              findsOneWidget,
+            );
+          } else {
+            expect(
+              find.ancestor(of: state, matching: find.byType(ShellStateScroll)),
+              findsOneWidget,
+            );
+          }
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  });
+
   group('the areas that are not a library', () {
     testWidgets('GivenBookmarks_WhenSelected_ThenNoLibraryIsShown', (
       tester,

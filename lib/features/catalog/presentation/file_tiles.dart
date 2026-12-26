@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,11 +47,21 @@ class FileSlivers extends StatelessWidget {
   };
 }
 
-/// How the tiles are laid out: as many columns as fit, each at most 220 wide.
+/// The widest a tile is drawn: the grid fits as many columns as allow it.
+const double fileTileMaxExtent = 220;
+
+/// A tile's width to its height.
+const double fileTileAspectRatio = 4 / 3;
+
+/// How the tiles are laid out: as many columns as fit, each at most
+/// [fileTileMaxExtent] wide, [fileTileAspectRatio] in shape.
+///
+/// The gaps between them are the grid's own: a card in Bifrost's theme has no
+/// margin.
 const SliverGridDelegate fileGridDelegate =
     SliverGridDelegateWithMaxCrossAxisExtent(
-      maxCrossAxisExtent: 220,
-      childAspectRatio: 4 / 3,
+      maxCrossAxisExtent: fileTileMaxExtent,
+      childAspectRatio: fileTileAspectRatio,
       mainAxisSpacing: BifrostSpace.s8,
       crossAxisSpacing: BifrostSpace.s8,
     );
@@ -69,6 +81,7 @@ class FileTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final error = BifrostColors.of(context).error;
 
     return Card(
       child: Stack(
@@ -86,7 +99,7 @@ class FileTile extends ConsumerWidget {
                       file.isMissing
                           ? Icons.report_gmailerrorred_outlined
                           : Icons.insert_drive_file_outlined,
-                      color: file.isMissing ? theme.colorScheme.error : null,
+                      color: file.isMissing ? error : null,
                     ),
                     const SizedBox(height: BifrostSpace.s8),
                     Text(
@@ -108,6 +121,11 @@ class FileTile extends ConsumerWidget {
 }
 
 /// One file as a row.
+///
+/// Every row of a list is one height, whatever it has to show: a name, a
+/// track's byline under it, a path beside it, a duration or the missing
+/// mark. Each line is cut with an ellipsis rather than wrapped, and the row
+/// keeps room for the byline whether or not it has one (see [heightIn]).
 class FileRow extends ConsumerWidget {
   /// Creates the row for [file], drawn among [shown].
   const FileRow({
@@ -126,16 +144,70 @@ class FileRow extends ConsumerWidget {
   /// Whether the row shows the file's path beside its name.
   final bool detailed;
 
+  /// The height of a row of the list, at the text's own size.
+  ///
+  /// Measured under Bifrost's type, the tallest row is a track's: its name
+  /// on a title line (22 px) and its byline on a small one (20 px) between
+  /// `BifrostSpace.s8` above and below, 58 px; a row is never under
+  /// `BifrostSizes.row`.
+  static const double listHeight = BifrostSizes.row;
+
+  /// The height of a row of the detailed list, at the text's own size.
+  ///
+  /// The path beside the name is a small line (20 px), within the name's
+  /// title line: the tallest row is the list's, a track's.
+  static const double detailedListHeight = BifrostSizes.row;
+
+  /// The height every row of the list, or of the detailed list where
+  /// [detailed], is drawn at in [context]: [listHeight] or
+  /// [detailedListHeight], or the room a track's lines take where the text
+  /// is larger than that.
+  ///
+  /// A folder's row among them is drawn at it too.
+  static double heightIn(BuildContext context, {required bool detailed}) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final tile = ListTileTheme.of(context);
+    final text = Theme.of(context).textTheme;
+    double line(TextStyle? style) {
+      final size = style?.fontSize ?? 14;
+
+      return scaler.scale(size) * (style?.height ?? 1.43);
+    }
+
+    final name = math.max(
+      line(tile.titleTextStyle ?? text.bodyLarge),
+      detailed ? line(text.bodySmall) : 0,
+    );
+    final byline = line(tile.subtitleTextStyle ?? text.bodyMedium);
+
+    return math.max(
+      detailed ? detailedListHeight : listHeight,
+      name + byline + 2 * BifrostSpace.s8,
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final colors = BifrostColors.of(context);
+    final byline = switch (musicByline(file)) {
+      final String byline when file.type == FileType.audio => byline,
+      _ => null,
+    };
+    final name = Text(
+      displayName(file),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
 
     return ListTile(
       // UC-13 main flow step 1: a row opens its file. The details are the
       // button at the end of the row, and are still where a file that cannot
       // be opened ends up (`openFile`).
       onTap: () => openFile(context, ref, file, shown: shown),
+      minTileHeight: heightIn(context, detailed: detailed),
+      minVerticalPadding: BifrostSpace.s8,
       leading: Icon(
         // Deliberately not one of the navigation panel's icons: a row and a
         // destination that draw the same glyph are two different things
@@ -145,7 +217,7 @@ class FileRow extends ConsumerWidget {
             : file.type == FileType.audio
             ? Icons.music_note_outlined
             : Icons.insert_drive_file_outlined,
-        color: file.isMissing ? theme.colorScheme.error : null,
+        color: file.isMissing ? colors.error : null,
       ),
       // The plain list is the name and nothing else; the detailed one adds
       // where the file actually is beside it, which is the detail that
@@ -154,29 +226,46 @@ class FileRow extends ConsumerWidget {
       // FR-CT-03, and it is the column that needs the medium tier's width —
       // below the medium floor the layout is substituted rather than squeezed
       // (UC-10 AF-01).
-      title: detailed
-          ? Row(
+      //
+      // A track is named by its tags, with who and from what beneath; the
+      // path beside it in the detailed layout still tells two apart. The
+      // byline is drawn in the title's place, under the name, rather than as
+      // the tile's subtitle: a tile with a subtitle sizes itself by Material's
+      // two-line rules, and a list keeps one height (see [heightIn]).
+      title: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (detailed)
+            Row(
               children: [
-                Expanded(child: Text(displayName(file))),
+                Expanded(child: name),
                 const SizedBox(width: BifrostSpace.s16),
                 Expanded(
                   child: Text(
                     file.path,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                      color: colors.muted,
                     ),
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
             )
-          : Text(displayName(file)),
-      // A track is named by its tags, with who and from what beneath; the
-      // path beside it in the detailed layout still tells two apart.
-      subtitle: switch (musicByline(file)) {
-        final String byline when file.type == FileType.audio => Text(byline),
-        _ => null,
-      },
+          else
+            name,
+          if (byline != null)
+            Text(
+              byline,
+              style:
+                  ListTileTheme.of(context).subtitleTextStyle ??
+                  theme.textTheme.bodyMedium?.copyWith(color: colors.muted),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+        ],
+      ),
       // A file the last refresh could not find is still an active record; it
       // is marked rather than hidden, and reviewing them is UC-37.
       trailing: Row(
@@ -194,9 +283,7 @@ class FileRow extends ConsumerWidget {
           if (file.isMissing)
             Text(
               l10n.catalogFileMissing,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
             ),
           FileDetailsButton(file: file),
         ],

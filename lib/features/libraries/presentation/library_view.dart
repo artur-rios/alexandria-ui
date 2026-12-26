@@ -506,49 +506,83 @@ class _Contents extends ConsumerWidget {
       // holds beneath its root, so a root with nothing in it is almost always
       // a folder that has never been indexed. Saying "nothing in this folder"
       // there describes the disk, which the owner can see is not true.
-      emptyBuilder: (context) => _Message(
-        path.isEmpty ? l10n.libraryEmptyRoot : l10n.libraryEmptyFolder,
+      emptyBuilder: (context) => ShellStateScroll(
+        child: BifrostEmptyState(
+          title: path.isEmpty ? l10n.libraryEmptyRoot : l10n.libraryEmptyFolder,
+        ),
       ),
-      builder: (context, folder) => CustomScrollView(
-        slivers: [
-          if (layout == ViewLayout.grid)
-            SliverGrid.builder(
-              gridDelegate: fileGridDelegate,
-              itemCount: folder.folders.length,
-              itemBuilder: (context, index) =>
-                  _FolderTile(library: library, folder: folder.folders[index]),
-            )
-          else
-            SliverList.builder(
-              itemCount: folder.folders.length,
-              itemBuilder: (context, index) =>
-                  _FolderRow(library: library, folder: folder.folders[index]),
-            ),
-          // A gap between the two grids, so the files start a row of their
-          // own rather than running on from the last folder.
-          if (layout == ViewLayout.grid && folder.folders.isNotEmpty)
-            const SliverToBoxAdapter(child: SizedBox(height: BifrostSpace.s8)),
-          FileSlivers(files: folder.files, layout: layout),
-          if (ref.watch(libraryViewPreferencesProvider).type case final type?
-              when folder.filteredToNothing)
-            SliverToBoxAdapter(child: _NoneOfType(type: type)),
-        ],
-      ),
+      builder: (context, folder) {
+        final chosen = ref.watch(libraryViewPreferencesProvider).type;
+        final noneOfType = folder.filteredToNothing ? chosen : null;
+
+        return CustomScrollView(
+          slivers: [
+            if (layout == ViewLayout.grid)
+              SliverGrid.builder(
+                gridDelegate: fileGridDelegate,
+                itemCount: folder.folders.length,
+                itemBuilder: (context, index) => _FolderTile(
+                  library: library,
+                  folder: folder.folders[index],
+                ),
+              )
+            else
+              SliverList.builder(
+                itemCount: folder.folders.length,
+                itemBuilder: (context, index) => _FolderRow(
+                  library: library,
+                  folder: folder.folders[index],
+                  detailed: layout == ViewLayout.detailedList,
+                ),
+              ),
+            // A gap between the two grids, so the files start a row of their
+            // own rather than running on from the last folder.
+            if (layout == ViewLayout.grid && folder.folders.isNotEmpty)
+              const SliverToBoxAdapter(
+                child: SizedBox(height: BifrostSpace.s8),
+              ),
+            FileSlivers(files: folder.files, layout: layout),
+            if (noneOfType case final type?)
+              // The rest of the room, under whatever folders there are, and
+              // as much more as it needs: the listing it stands in scrolls.
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _NoneOfType(type: type),
+              )
+            else
+              // The last row ends clear of the panel's rounded edge, which
+              // the listing otherwise runs to.
+              const SliverToBoxAdapter(
+                child: SizedBox(height: BifrostSpace.s24),
+              ),
+          ],
+        );
+      },
     );
   }
 }
 
-/// A folder as a row, which opens it.
+/// A folder as a row, which opens it: as high as a file's row in the same
+/// layout.
 class _FolderRow extends ConsumerWidget {
-  const _FolderRow({required this.library, required this.folder});
+  const _FolderRow({
+    required this.library,
+    required this.folder,
+    required this.detailed,
+  });
 
   final Library library;
   final LibraryFolder folder;
 
+  /// Whether it is drawn among the detailed list's rows.
+  final bool detailed;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) => ListTile(
+    minTileHeight: FileRow.heightIn(context, detailed: detailed),
+    minVerticalPadding: BifrostSpace.s8,
     leading: const Icon(Icons.folder_outlined),
-    title: Text(folder.name),
+    title: Text(folder.name, maxLines: 1, overflow: TextOverflow.ellipsis),
     onTap: () => ref
         .read(libraryViewControllerProvider.notifier)
         .openFolder(library.uuid, folder.path),
@@ -605,44 +639,16 @@ class _NoneOfType extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
 
-    return Padding(
-      padding: const EdgeInsets.all(BifrostSpace.s24),
-      child: Column(
-        children: [
-          Text(
-            type.noneInThisFolder(l10n),
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: BifrostSpace.s16),
-          FilledButton.icon(
-            onPressed: () => ref
-                .read(libraryViewPreferencesProvider.notifier)
-                .filterTo(null),
-            icon: const Icon(Icons.filter_alt_off_outlined),
-            label: Text(l10n.libraryTypeFilterClear),
-          ),
-        ],
+    return BifrostEmptyState(
+      title: type.noneInThisFolder(l10n),
+      action: FilledButton.icon(
+        onPressed: () =>
+            ref.read(libraryViewPreferencesProvider.notifier).filterTo(null),
+        icon: const Icon(Icons.filter_alt_off_outlined),
+        label: Text(l10n.libraryTypeFilterClear),
       ),
     );
   }
-}
-
-/// A sentence in the middle of the files' area.
-class _Message extends StatelessWidget {
-  const _Message(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(BifrostSpace.s24),
-      child: Text(text, textAlign: TextAlign.center),
-    ),
-  );
 }
 
 /// What a folder with none of a type says.

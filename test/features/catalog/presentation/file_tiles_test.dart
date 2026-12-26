@@ -5,8 +5,10 @@ import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/catalog/domain/music_metadata.dart';
 import 'package:alexandria_ui/features/catalog/domain/view_layout.dart';
 import 'package:alexandria_ui/features/catalog/presentation/file_details_view.dart';
+import 'package:alexandria_ui/features/catalog/presentation/file_tiles.dart';
 import 'package:alexandria_ui/features/viewers/presentation/document_viewer_screen.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -164,6 +166,144 @@ void main() {
       );
       expect(find.text(l10n.catalogFileMissing), findsOneWidget);
     });
+  });
+
+  group('one height per list (Bifrost)', () {
+    /// A plain file, a tagged track with its byline and duration, a missing
+    /// file, and one whose name and path are long enough to wrap.
+    Map<FileType, CatalogListing> mixed() => {
+      FileType.audio: loadedDetails([
+        aFile(uuid: 'plain', name: 'A plain clip.mp4', type: FileType.video),
+        aFile(
+          uuid: 'track',
+          name: 'b.flac',
+          type: FileType.audio,
+          tags: const MusicMetadata(
+            title: 'B track',
+            artist: 'Band',
+            album: 'Record',
+            track: 1,
+          ),
+          durationSeconds: 245,
+        ),
+        aFile(
+          uuid: 'missing',
+          name: 'C missing.epub',
+          type: FileType.document,
+          missingAt: DateTime.utc(2026, 8, 19),
+        ),
+        aFile(
+          uuid: 'long',
+          name:
+              'D a recording whose name goes on and on, well past what one '
+              'line of any listing could hold at this width.mp4',
+          path:
+              '/home/owner/videos/a folder with a long name/and another '
+              'inside it/and one more, so that the path wraps/D.mp4',
+          type: FileType.video,
+        ),
+      ]),
+    };
+
+    for (final (name, layout, height) in [
+      ('AList', ViewLayout.list, FileRow.listHeight),
+      ('ADetailedList', ViewLayout.detailedList, FileRow.detailedListHeight),
+    ]) {
+      testWidgets(
+        'GivenFilesWithAndWithoutABylineADurationAPathThatWrapsOrAMissingMark'
+        '_WhenDrawnAs${name}_ThenEveryRowHasOneHeight',
+        (tester) async {
+          final container = await openListing(
+            tester,
+            listings: mixed(),
+            type: FileType.audio,
+          );
+          await container
+              .read(libraryViewPreferencesProvider.notifier)
+              .chooseLayout(layout);
+          await tester.pumpAndSettle();
+
+          final rows = tester.widgetList(find.byType(FileRow)).toList();
+          expect(rows, hasLength(4));
+          for (final row in find.byType(FileRow).evaluate()) {
+            expect(
+              (row.renderObject! as RenderBox).size.height,
+              height,
+              reason: '${(row.widget as FileRow).file.name} in $name',
+            );
+          }
+          expect(height, greaterThanOrEqualTo(BifrostSizes.row));
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    for (final (name, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      testWidgets(
+        'GivenTextAt${name}ItsSize_WhenEitherListIsDrawn_ThenItsRowsGrowAndKeepOneHeight',
+        (tester) async {
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          final container = await openListing(
+            tester,
+            listings: mixed(),
+            type: FileType.audio,
+          );
+
+          for (final layout in [ViewLayout.list, ViewLayout.detailedList]) {
+            await container
+                .read(libraryViewPreferencesProvider.notifier)
+                .chooseLayout(layout);
+            await tester.pumpAndSettle();
+
+            final heights = {
+              for (final row in find.byType(FileRow).evaluate())
+                (row.renderObject! as RenderBox).size.height,
+            };
+            expect(heights, hasLength(1), reason: '$layout');
+            expect(heights.single, greaterThan(FileRow.listHeight));
+            expect(tester.takeException(), isNull, reason: '$layout');
+          }
+        },
+      );
+    }
+
+    for (final layout in [ViewLayout.list, ViewLayout.grid]) {
+      testWidgets(
+        'GivenAMissingFile_WhenItsTileOrRowIsDrawn_ThenItCarriesItsMissingIconInTheErrorColour'
+        ' (${layout.name})',
+        (tester) async {
+          final container = await openListing(
+            tester,
+            listings: {
+              FileType.video: loadedDetails([
+                aFile(
+                  type: FileType.video,
+                  missingAt: DateTime.utc(2026, 8, 19),
+                ),
+              ]),
+            },
+          );
+          await container
+              .read(libraryViewPreferencesProvider.notifier)
+              .chooseLayout(layout);
+          await tester.pumpAndSettle();
+
+          final drawn = find.byType(
+            layout == ViewLayout.grid ? FileTile : FileRow,
+          );
+          final icon = find.descendant(
+            of: drawn,
+            matching: find.byIcon(Icons.report_gmailerrorred_outlined),
+          );
+          expect(icon, findsOneWidget);
+          expect(
+            tester.widget<Icon>(icon).color,
+            BifrostColors.of(tester.element(drawn)).error,
+          );
+        },
+      );
+    }
   });
 
   group('the Music panel', () {
