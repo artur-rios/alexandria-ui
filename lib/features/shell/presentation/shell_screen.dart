@@ -78,7 +78,6 @@ class ShellContentArea extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
 
     // UC-11: the search is across every type at once, so it belongs to the
     // shell rather than to any one listing — and while a term is present, the
@@ -110,39 +109,32 @@ class ShellContentArea extends ConsumerWidget {
     // needs the shell's, to say where the owner is.
     final headed = searching || destination is! LibraryDestination;
 
+    final inset = Breakpoint.from(context).pageInset;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // FR-UX-01: the library-wide menus, above everything the
-        // destination owns, inside the page's panel.
-        const ShellMenuBar(),
+        // FR-UX-01: the library-wide menus, heading what the destination
+        // owns, with its title where the shell gives it one.
+        ShellMenuBar(title: headed ? heading : null),
         Expanded(
+          // No padding at the bottom: a list runs to the panel's edge and
+          // keeps its own last gap.
           child: Padding(
-            padding: const EdgeInsets.all(BifrostSpace.s24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (headed) ...[
-                  Text(heading, style: theme.textTheme.headlineSmall),
-                  const SizedBox(height: BifrostSpace.s16),
-                ],
-                Expanded(
-                  child: switch (destination) {
-                    // AF-02 needs nothing of its own: an empty term is not a search,
-                    // and the listing is already what an absent search shows.
-                    // FR-CT-06 matches file names and file metadata, and bookmarks
-                    // are not files: the field is withheld there (see
-                    // `ShellMenuBar`), so a term left over from another area must
-                    // not replace the bookmarks with matching files either.
-                    _ when searching && destination is! BookmarksDestination =>
-                      const CatalogSearchResults(),
-                    HomeDestination() => const HomeDashboard(),
-                    BookmarksDestination() => const BookmarksView(),
-                    LibraryDestination(:final uuid) => LibraryView(uuid: uuid),
-                  },
-                ),
-              ],
-            ),
+            padding: EdgeInsets.fromLTRB(inset, BifrostSpace.s8, inset, 0),
+            child: switch (destination) {
+              // AF-02 needs nothing of its own: an empty term is not a search,
+              // and the listing is already what an absent search shows.
+              // FR-CT-06 matches file names and file metadata, and bookmarks
+              // are not files: the field is withheld there (see
+              // `ShellMenuBar`), so a term left over from another area must
+              // not replace the bookmarks with matching files either.
+              _ when searching && destination is! BookmarksDestination =>
+                const CatalogSearchResults(),
+              HomeDestination() => const HomeDashboard(),
+              BookmarksDestination() => const BookmarksView(),
+              LibraryDestination(:final uuid) => LibraryView(uuid: uuid),
+            },
           ),
         ),
       ],
