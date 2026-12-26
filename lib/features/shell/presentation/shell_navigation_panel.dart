@@ -1,12 +1,12 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/breakpoints.dart';
 import '../../libraries/domain/library.dart';
 import '../../libraries/presentation/libraries_view.dart';
@@ -89,7 +89,7 @@ class ShellNavigationPanel extends ConsumerWidget {
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: constraints.maxHeight),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              padding: const EdgeInsets.symmetric(vertical: BifrostSpace.s8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -139,9 +139,9 @@ class ShellNavigationPanel extends ConsumerWidget {
                   for (final library in pinned) libraryEntry(library),
                   if (pinned.isNotEmpty && others.isNotEmpty)
                     const Divider(
-                      height: AppSpacing.md,
-                      indent: AppSpacing.md,
-                      endIndent: AppSpacing.md,
+                      height: BifrostSpace.s16,
+                      indent: BifrostSpace.s16,
+                      endIndent: BifrostSpace.s16,
                     ),
                   for (final library in others) libraryEntry(library),
                 ],
@@ -336,7 +336,7 @@ class _PanelEntry extends StatelessWidget {
       _Tier.labelled => Column(
         children: [
           indicator(width: 56, child: shown),
-          const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: BifrostSpace.s4),
           Text(
             label,
             style: labelStyle,
@@ -348,7 +348,7 @@ class _PanelEntry extends StatelessWidget {
       ),
       _Tier.extended => Container(
         height: 48,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        padding: const EdgeInsets.symmetric(horizontal: BifrostSpace.s16),
         decoration: ShapeDecoration(
           shape: const StadiumBorder(),
           color: selected ? colors.secondaryContainer : null,
@@ -356,7 +356,7 @@ class _PanelEntry extends StatelessWidget {
         child: Row(
           children: [
             shown,
-            const SizedBox(width: AppSpacing.md),
+            const SizedBox(width: BifrostSpace.s16),
             Expanded(
               child: Text(
                 label,
@@ -372,8 +372,8 @@ class _PanelEntry extends StatelessWidget {
 
     final entry = Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
+        horizontal: BifrostSpace.s8,
+        vertical: BifrostSpace.s4,
       ),
       child: Semantics(
         selected: selected,
@@ -382,13 +382,13 @@ class _PanelEntry extends StatelessWidget {
           customBorder: tier == _Tier.extended
               ? const StadiumBorder()
               : RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                  borderRadius: BorderRadius.circular(BifrostRadius.field),
                 ),
           onTap: onTap,
           onSecondaryTapUp: onSecondaryTapUp,
           onLongPress: onLongPress,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+            padding: const EdgeInsets.symmetric(vertical: BifrostSpace.s4),
             child: content,
           ),
         ),

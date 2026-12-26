@@ -1,9 +1,9 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../catalog/domain/catalog_search.dart';
 import '../../catalog/presentation/catalog_search_view.dart';
 import '../../catalog/presentation/home_dashboard.dart';
@@ -110,13 +110,13 @@ class ShellContentArea extends ConsumerWidget {
     final headed = searching || destination is! LibraryDestination;
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.all(BifrostSpace.s24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (headed) ...[
             Text(heading, style: theme.textTheme.headlineSmall),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: BifrostSpace.s16),
           ],
           Expanded(
             child: switch (destination) {

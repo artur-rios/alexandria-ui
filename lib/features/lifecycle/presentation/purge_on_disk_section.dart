@@ -1,12 +1,12 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../catalog/domain/catalog_file.dart';
 import '../../shell/presentation/confirmation_dialog.dart';
 import '../application/purge_controller.dart';
@@ -47,10 +47,10 @@ class PurgeOnDiskSection extends ConsumerWidget {
         ),
       ),
       childrenPadding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+        BifrostSpace.s24,
         0,
-        AppSpacing.lg,
-        AppSpacing.md,
+        BifrostSpace.s24,
+        BifrostSpace.s16,
       ),
       children: [
         Align(
@@ -60,7 +60,7 @@ class PurgeOnDiskSection extends ConsumerWidget {
             style: theme.textTheme.bodySmall,
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: BifrostSpace.s16),
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
@@ -75,7 +75,7 @@ class PurgeOnDiskSection extends ConsumerWidget {
 
         // AF-02, AF-03, and AF-04, said where the action was taken.
         if (_messageFor(purge, l10n) case final message?) ...[
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: BifrostSpace.s8),
           Align(
             alignment: Alignment.centerLeft,
             child: Text(

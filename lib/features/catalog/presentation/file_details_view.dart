@@ -1,12 +1,12 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../shell/presentation/async_state_view.dart';
 import '../domain/file_details.dart';
 import '../domain/file_size.dart';
@@ -114,9 +114,9 @@ class _Details extends ConsumerWidget {
           // the record they want back, and UC-34's controller is what performs
           // it, so both routes refresh the same listings.
           if (details.isDeleted) ...[
-            const SizedBox(height: AppSpacing.xs),
+            const SizedBox(height: BifrostSpace.s4),
             Text(l10n.detailsDeletedHint, style: theme.textTheme.bodySmall),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: BifrostSpace.s8),
             Align(
               alignment: Alignment.centerLeft,
               child: OutlinedButton.icon(
@@ -134,9 +134,9 @@ class _Details extends ConsumerWidget {
           // AF-03: shown as missing, with the re-scan that might bring it
           // back — which is UC-07's refresh, and does exist.
           if (details.isMissing && !details.isDeleted) ...[
-            const SizedBox(height: AppSpacing.xs),
+            const SizedBox(height: BifrostSpace.s4),
             Text(l10n.detailsMissingHint, style: theme.textTheme.bodySmall),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: BifrostSpace.s8),
             OutlinedButton.icon(
               onPressed: () =>
                   ref.read(indexRunsControllerProvider.notifier).startRefresh(),
@@ -145,15 +145,15 @@ class _Details extends ConsumerWidget {
             ),
           ],
 
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: BifrostSpace.s16),
           _Section(l10n.detailsPath),
           SelectableText(details.file.path, style: theme.textTheme.bodySmall),
 
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: BifrostSpace.s16),
           _Section(l10n.detailsFileSection),
           _FileFacts(file: details.file),
 
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: BifrostSpace.s16),
           _Section(l10n.detailsMetadata),
           _Metadata(details: details),
 
@@ -163,10 +163,10 @@ class _Details extends ConsumerWidget {
           // so reaching Play meant scrolling a column of buttons. The one
           // action deliberately kept out of this group is purge-on-disk, which
           // FR-LC-06 requires be set apart and last.
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: BifrostSpace.s16),
           Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
+            spacing: BifrostSpace.s8,
+            runSpacing: BifrostSpace.s8,
             children: [
               // UC-19 main flow step 1: opening the file comes first, because
               // it is what the owner most often came here to do.
@@ -255,7 +255,7 @@ class _Details extends ConsumerWidget {
 
           const DeletionNoticeBar(),
 
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: BifrostSpace.s24),
           // UC-22 main flow steps 1 and 2: the viewer is resolved from the
           // registry keyed by type (FR-VW-01), so a type gains an Open action
           // by being registered and nothing here changes for it.
@@ -289,7 +289,7 @@ class _Details extends ConsumerWidget {
           // UC-36: last, folded away, and below everything else — FR-LC-06
           // asks for an action that is never the default and never one
           // interaction from a listing row.
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: BifrostSpace.s24),
           PurgeOnDiskSection(file: details.file),
         ],
       ),
@@ -405,7 +405,7 @@ class _LabelValueRows extends StatelessWidget {
       children: [
         for (final (label, value) in rows)
           Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+            padding: const EdgeInsets.only(bottom: BifrostSpace.s4),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -429,7 +429,7 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+    padding: const EdgeInsets.only(bottom: BifrostSpace.s4),
     child: Text(text, style: Theme.of(context).textTheme.labelLarge),
   );
 }

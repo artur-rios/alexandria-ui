@@ -1,12 +1,12 @@
 import 'dart:io';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../catalog/domain/file_size.dart';
 import '../application/update_close.dart';
 import '../application/update_state.dart';
@@ -109,7 +109,7 @@ class UpdateDialog extends ConsumerWidget {
                   formatFileSize(total),
                 ),
               ),
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: BifrostSpace.s8),
               LinearProgressIndicator(
                 value: total > 0 ? received / total : null,
               ),
@@ -211,9 +211,9 @@ class _Offer extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(l10n.updateYouHave(running)),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: BifrostSpace.s16),
           Text(l10n.updateWhatsNew, style: theme.textTheme.titleSmall),
-          const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: BifrostSpace.s4),
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 280),
             child: SingleChildScrollView(
@@ -221,7 +221,7 @@ class _Offer extends StatelessWidget {
             ),
           ),
           if (manual) ...[
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: BifrostSpace.s16),
             Text(l10n.updateManual),
           ],
         ],

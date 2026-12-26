@@ -1,9 +1,9 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../libraries/domain/catalog_stats.dart';
 import '../../libraries/domain/library.dart';
 import '../../libraries/domain/library_order.dart';
@@ -38,10 +38,10 @@ class HomeDashboard extends ConsumerWidget {
     }
 
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.md),
+      padding: const EdgeInsets.all(BifrostSpace.s16),
       children: const [
         _FavoritesSection(),
-        SizedBox(height: AppSpacing.lg),
+        SizedBox(height: BifrostSpace.s24),
         _StatisticsSection(),
       ],
     );
@@ -76,15 +76,15 @@ class _FavoritesSection extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _Quiet(l10n.homeFavoritesNone),
-                const SizedBox(height: AppSpacing.xs),
+                const SizedBox(height: BifrostSpace.s4),
                 _Quiet(l10n.homeFavoritesHint),
               ],
             );
           }
 
           return Wrap(
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.md,
+            spacing: BifrostSpace.s16,
+            runSpacing: BifrostSpace.s16,
             children: [
               for (final library in favorites)
                 SizedBox(
@@ -119,7 +119,7 @@ class _LibraryCard extends ConsumerWidget {
                 .read(shellControllerProvider.notifier)
                 .go(LibraryDestination(library.uuid)),
             child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
+              padding: const EdgeInsets.all(BifrostSpace.s16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -129,7 +129,7 @@ class _LibraryCard extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium,
                   ),
-                  const SizedBox(height: AppSpacing.xs),
+                  const SizedBox(height: BifrostSpace.s4),
                   Text(
                     library.rootPath,
                     maxLines: 1,
@@ -171,11 +171,13 @@ class _StatisticsSection extends ConsumerWidget {
                 l10n.homeLibraryCount(stats.libraries),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: BifrostSpace.s8),
               for (final type in FileType.values)
                 Padding(
                   key: ValueKey('home-stat-${type.wireName}'),
-                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: BifrostSpace.s4,
+                  ),
                   child: Row(
                     children: [
                       Expanded(child: Text(type.label(l10n))),
@@ -208,10 +210,10 @@ class _FirstRun extends ConsumerWidget {
           children: [
             Icon(
               Icons.auto_awesome_outlined,
-              size: AppSpacing.xxl,
+              size: BifrostSizes.control,
               color: theme.colorScheme.onSurfaceVariant,
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: BifrostSpace.s16),
             Text(
               l10n.catalogEmptyFirstRun,
               textAlign: TextAlign.center,
@@ -219,7 +221,7 @@ class _FirstRun extends ConsumerWidget {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: BifrostSpace.s24),
             FilledButton.icon(
               onPressed: () => openLibrariesAndAdd(context, ref),
               icon: const Icon(Icons.folder_outlined),
@@ -243,7 +245,7 @@ class _Section extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(title, style: Theme.of(context).textTheme.titleSmall),
-      const SizedBox(height: AppSpacing.sm),
+      const SizedBox(height: BifrostSpace.s8),
       child,
     ],
   );

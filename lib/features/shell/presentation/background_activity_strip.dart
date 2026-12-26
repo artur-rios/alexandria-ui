@@ -1,11 +1,11 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../indexing/application/active_runs_state.dart';
 import '../../indexing/domain/index_run.dart';
 import '../../indexing/domain/run_estimate.dart';
@@ -315,7 +315,7 @@ class _RunRow extends ConsumerWidget {
 
     return Row(
       children: [
-        const SizedBox(width: AppSpacing.md),
+        const SizedBox(width: BifrostSpace.s16),
         Icon(
           run.kind == IndexRunKind.refresh
               ? Icons.refresh
@@ -323,7 +323,7 @@ class _RunRow extends ConsumerWidget {
           size: 18,
           color: theme.colorScheme.onSurfaceVariant,
         ),
-        const SizedBox(width: AppSpacing.sm),
+        const SizedBox(width: BifrostSpace.s8),
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 220),
           child: Text(
@@ -332,7 +332,7 @@ class _RunRow extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        const SizedBox(width: AppSpacing.md),
+        const SizedBox(width: BifrostSpace.s16),
         Expanded(
           child: LinearProgressIndicator(
             // A paused run makes no progress, so an animating indeterminate
@@ -341,7 +341,7 @@ class _RunRow extends ConsumerWidget {
             value: determinate ? (processed ?? 0) / total : (paused ? 0 : null),
           ),
         ),
-        const SizedBox(width: AppSpacing.md),
+        const SizedBox(width: BifrostSpace.s16),
         Text(
           _status(l10n, paused: paused, determinate: determinate),
           style: theme.textTheme.bodySmall?.copyWith(
@@ -349,7 +349,7 @@ class _RunRow extends ConsumerWidget {
           ),
         ),
         if (_estimate(context) case final estimate?) ...[
-          const SizedBox(width: AppSpacing.sm),
+          const SizedBox(width: BifrostSpace.s8),
           Text(
             l10n.activityRemaining(estimate),
             style: theme.textTheme.bodySmall?.copyWith(
@@ -357,7 +357,7 @@ class _RunRow extends ConsumerWidget {
             ),
           ),
         ],
-        const SizedBox(width: AppSpacing.sm),
+        const SizedBox(width: BifrostSpace.s8),
         _PriorityButton(priority: priority, onSelected: onRepace),
         _Control(
           tooltip: paused ? l10n.activityResume : l10n.activityPause,
@@ -369,7 +369,7 @@ class _RunRow extends ConsumerWidget {
           icon: Icons.close,
           onPressed: onCancel,
         ),
-        const SizedBox(width: AppSpacing.sm),
+        const SizedBox(width: BifrostSpace.s8),
       ],
     );
   }
@@ -447,19 +447,19 @@ class _AggregateRow extends ConsumerWidget {
 
     return Row(
       children: [
-        const SizedBox(width: AppSpacing.md),
+        const SizedBox(width: BifrostSpace.s16),
         Icon(
           Icons.folder_copy_outlined,
           size: 18,
           color: theme.colorScheme.onSurfaceVariant,
         ),
-        const SizedBox(width: AppSpacing.sm),
+        const SizedBox(width: BifrostSpace.s8),
         Text(
           _line(l10n, total: total, processed: processed, running: running),
           style: theme.textTheme.bodySmall,
           overflow: TextOverflow.ellipsis,
         ),
-        const SizedBox(width: AppSpacing.md),
+        const SizedBox(width: BifrostSpace.s16),
         Expanded(
           child: LinearProgressIndicator(
             // Nothing running and nothing to divide by: an animating
@@ -471,7 +471,7 @@ class _AggregateRow extends ConsumerWidget {
                 : processed / total,
           ),
         ),
-        const SizedBox(width: AppSpacing.sm),
+        const SizedBox(width: BifrostSpace.s8),
         // No pause, resume or cancel: one row has no room to say which of the
         // runs a button would act on, and guessing is worse than sending the
         // owner where every run is named.
@@ -479,7 +479,7 @@ class _AggregateRow extends ConsumerWidget {
           onPressed: () => unawaited(openManageLibraries(context)),
           child: Text(l10n.activityViewAll),
         ),
-        const SizedBox(width: AppSpacing.sm),
+        const SizedBox(width: BifrostSpace.s8),
       ],
     );
   }
@@ -522,7 +522,7 @@ class _OutcomeRow extends ConsumerWidget {
 
     return Row(
       children: [
-        const SizedBox(width: AppSpacing.md),
+        const SizedBox(width: BifrostSpace.s16),
         Icon(
           failed ? Icons.error_outline : Icons.check_circle_outline,
           size: 18,
@@ -530,7 +530,7 @@ class _OutcomeRow extends ConsumerWidget {
               ? theme.colorScheme.error
               : theme.colorScheme.onSurfaceVariant,
         ),
-        const SizedBox(width: AppSpacing.sm),
+        const SizedBox(width: BifrostSpace.s8),
         Expanded(
           child: Text(
             failed
@@ -544,7 +544,7 @@ class _OutcomeRow extends ConsumerWidget {
         ),
         if (onDismiss case final dismiss?)
           TextButton(onPressed: dismiss, child: Text(l10n.activityDismiss)),
-        const SizedBox(width: AppSpacing.sm),
+        const SizedBox(width: BifrostSpace.s8),
       ],
     );
   }
@@ -576,7 +576,7 @@ class _PriorityButton extends StatelessWidget {
           PopupMenuItem(value: option, child: Text(label(option))),
       ],
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+        padding: const EdgeInsets.symmetric(horizontal: BifrostSpace.s8),
         child: Text(label(priority), style: theme.textTheme.labelSmall),
       ),
     );

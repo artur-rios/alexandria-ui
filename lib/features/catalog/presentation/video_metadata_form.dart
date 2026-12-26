@@ -1,12 +1,12 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../application/video_metadata_editor.dart';
 import '../domain/file_details.dart';
 import '../domain/video_metadata.dart';
@@ -121,13 +121,13 @@ class _VideoMetadataFormState extends ConsumerState<VideoMetadataForm> {
                     // (FR-UX-11).
                     onSubmitted: (_) => state.isSaving ? null : editor.submit(),
                   ),
-                  const SizedBox(height: AppSpacing.sm),
+                  const SizedBox(height: BifrostSpace.s8),
                 ],
 
               // FR-ME-02's own field. A pair of options rather than a text
               // field, because there are two answers and neither is spelled by
               // the owner.
-              const SizedBox(height: AppSpacing.xs),
+              const SizedBox(height: BifrostSpace.s4),
               Text(
                 l10n.videoMetadataFieldMediaKind,
                 style: theme.textTheme.titleSmall,
@@ -161,7 +161,7 @@ class _VideoMetadataFormState extends ConsumerState<VideoMetadataForm> {
               // they can see, and moving the question away from it would hide
               // what it is about.
               if (state.isConfirmingMarkingChange) ...[
-                const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: BifrostSpace.s8),
                 _MarkingChangeWarning(
                   onConfirm: editor.confirmMarkingChange,
                   onCancel: editor.cancelMarkingChange,
@@ -170,7 +170,7 @@ class _VideoMetadataFormState extends ConsumerState<VideoMetadataForm> {
 
               // AF-02: the core disagreed, and its reason is the final word.
               if (state.rejection case final rejection?) ...[
-                const SizedBox(height: AppSpacing.xs),
+                const SizedBox(height: BifrostSpace.s4),
                 Text(
                   rejection.localizedMessage(l10n),
                   style: theme.textTheme.bodySmall?.copyWith(
@@ -196,8 +196,8 @@ class _VideoMetadataFormState extends ConsumerState<VideoMetadataForm> {
               : editor.submit,
           child: state.isSaving
               ? const SizedBox(
-                  width: AppSpacing.md,
-                  height: AppSpacing.md,
+                  width: BifrostSpace.s16,
+                  height: BifrostSpace.s16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : Text(l10n.videoMetadataSave),
@@ -245,10 +245,10 @@ class _MarkingChangeWarning extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
+      padding: const EdgeInsets.all(BifrostSpace.s16),
       decoration: BoxDecoration(
         color: theme.colorScheme.errorContainer,
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderRadius: BorderRadius.circular(BifrostRadius.field),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -257,14 +257,14 @@ class _MarkingChangeWarning extends StatelessWidget {
             l10n.videoMetadataMarkingWarning,
             style: TextStyle(color: theme.colorScheme.onErrorContainer),
           ),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: BifrostSpace.s8),
           // A Wrap rather than a Row: both actions name what they do rather
           // than saying "OK", and two named actions do not fit side by side
           // in the dialog at the narrower window sizes (FR-UX-02).
           Wrap(
             alignment: WrapAlignment.end,
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
+            spacing: BifrostSpace.s8,
+            runSpacing: BifrostSpace.s4,
             children: [
               // Declining takes the focus, as it does in the application's
               // confirmation dialog: what is on the other side of the other

@@ -1,12 +1,12 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../catalog/domain/catalog_file.dart';
 import '../../editing/presentation/text_editor_screen.dart';
 import '../application/page_viewer_controller.dart';
@@ -73,7 +73,7 @@ class PageViewerScreen extends ConsumerWidget {
           // page may not — this application does not edit one (BR-06).
           if (state.isEditable && file != null)
             Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.sm),
+              padding: const EdgeInsets.only(right: BifrostSpace.s8),
               child: TextButton.icon(
                 onPressed: () async {
                   final navigator = Navigator.of(context);
@@ -182,7 +182,7 @@ class _PageState extends ConsumerState<_Page> {
                       setState(() => _engineFailure = failure),
                 )
               : SingleChildScrollView(
-                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  padding: const EdgeInsets.all(BifrostSpace.s32),
                   child: Center(
                     child: ConstrainedBox(
                       // A measure, as in the e-book viewer: a saved article
@@ -230,8 +230,8 @@ class _Notice extends StatelessWidget {
       width: double.infinity,
       color: theme.colorScheme.secondaryContainer,
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.xs,
+        horizontal: BifrostSpace.s16,
+        vertical: BifrostSpace.s4,
       ),
       child: Row(
         children: [
@@ -242,10 +242,10 @@ class _Notice extends StatelessWidget {
               _NoticeKind.malformed => Icons.warning_amber_outlined,
               _NoticeKind.missingAssets => Icons.image_not_supported_outlined,
             },
-            size: AppSpacing.md,
+            size: BifrostSpace.s16,
             color: theme.colorScheme.onSecondaryContainer,
           ),
-          const SizedBox(width: AppSpacing.sm),
+          const SizedBox(width: BifrostSpace.s8),
           Expanded(
             child: Text(
               message,

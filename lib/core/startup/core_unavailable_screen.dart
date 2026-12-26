@@ -1,3 +1,4 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,7 +6,6 @@ import '../di/providers.dart';
 import '../failures/failure.dart';
 import '../failures/failure_messages.dart';
 import '../l10n/generated/app_localizations.dart';
-import '../theme/app_spacing.dart';
 
 /// The `CoreUnavailable` state (IR-06, UC-38 AF-04).
 ///
@@ -33,27 +33,27 @@ class CoreUnavailableScreen extends ConsumerWidget {
           // running the full width of the window.
           constraints: const BoxConstraints(maxWidth: 560),
           child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.xxl),
+            padding: const EdgeInsets.all(BifrostSpace.s40),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
                   Icons.report_outlined,
-                  size: AppSpacing.xxl,
+                  size: BifrostSizes.control,
                   color: theme.colorScheme.error,
                 ),
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: BifrostSpace.s16),
                 Text(
                   l10n.coreUnavailableTitle,
                   style: theme.textTheme.headlineSmall,
                 ),
-                const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: BifrostSpace.s8),
                 Text(
                   failure.localizedMessage(l10n),
                   style: theme.textTheme.bodyMedium,
                 ),
-                const SizedBox(height: AppSpacing.lg),
+                const SizedBox(height: BifrostSpace.s24),
                 // Autofocused so the screen's primary action is reachable from
                 // the keyboard without a pointer (FR-UX-11).
                 FilledButton.icon(

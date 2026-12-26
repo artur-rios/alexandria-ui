@@ -1,9 +1,9 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../libraries/presentation/libraries_view.dart';
 import '../../shell/presentation/async_state_view.dart';
 import '../application/search_controller.dart';
@@ -121,7 +121,7 @@ class _Matches extends StatelessWidget {
         // difference between a partial answer and a wrong one.
         if (!index.isComplete)
           Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            padding: const EdgeInsets.only(top: BifrostSpace.s4),
             child: Text(
               l10n.searchPartial,
               style: theme.textTheme.bodySmall?.copyWith(
@@ -129,7 +129,7 @@ class _Matches extends StatelessWidget {
               ),
             ),
           ),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: BifrostSpace.s8),
 
         Expanded(
           child: ListView.builder(
@@ -146,7 +146,7 @@ class _Matches extends StatelessWidget {
                 children: [
                   Padding(
                     padding: const EdgeInsets.symmetric(
-                      vertical: AppSpacing.sm,
+                      vertical: BifrostSpace.s8,
                     ),
                     child: Text(
                       type.label(l10n),
@@ -304,10 +304,10 @@ class _NoMatches extends StatelessWidget {
           children: [
             Icon(
               Icons.search_off_outlined,
-              size: AppSpacing.xxl,
+              size: BifrostSizes.control,
               color: theme.colorScheme.onSurfaceVariant,
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: BifrostSpace.s16),
             Text(
               l10n.searchNoResults(term),
               textAlign: TextAlign.center,
@@ -316,7 +316,7 @@ class _NoMatches extends StatelessWidget {
               ),
             ),
             if (!isComplete) ...[
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: BifrostSpace.s8),
               Text(
                 l10n.searchPartial,
                 textAlign: TextAlign.center,
@@ -349,10 +349,10 @@ class _NothingCatalogued extends ConsumerWidget {
           children: [
             Icon(
               Icons.inbox_outlined,
-              size: AppSpacing.xxl,
+              size: BifrostSizes.control,
               color: theme.colorScheme.onSurfaceVariant,
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: BifrostSpace.s16),
             Text(
               l10n.catalogEmptyFirstRun,
               textAlign: TextAlign.center,
@@ -360,7 +360,7 @@ class _NothingCatalogued extends ConsumerWidget {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: BifrostSpace.s24),
             FilledButton.icon(
               onPressed: () => openLibrariesAndAdd(context, ref),
               icon: const Icon(Icons.folder_outlined),

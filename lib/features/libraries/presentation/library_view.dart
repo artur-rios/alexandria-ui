@@ -1,10 +1,10 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../catalog/domain/file_type.dart';
 import '../../catalog/domain/listing_view.dart';
 import '../../catalog/domain/view_layout.dart';
@@ -53,9 +53,9 @@ class LibraryView extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LibraryHeader(library: library),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: BifrostSpace.s8),
         LibraryBreadcrumbs(library: library, path: path),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: BifrostSpace.s8),
         // UC-10 AF-01 is about whether a layout fits *where it is drawn*,
         // which is this column rather than the window.
         Expanded(
@@ -107,7 +107,7 @@ class LibraryHeader extends ConsumerWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            const SizedBox(width: AppSpacing.sm),
+            const SizedBox(width: BifrostSpace.s8),
             // Toggles that show their state, so the header says whether the
             // library is pinned and a favorite as well as changing it.
             IconButton(
@@ -265,8 +265,8 @@ class LibraryBreadcrumbs extends ConsumerWidget {
           if (index == segments.length - 1)
             Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: AppSpacing.xs,
+                horizontal: BifrostSpace.s8,
+                vertical: BifrostSpace.s4,
               ),
               child: Text(segments[index], style: theme.textTheme.titleSmall),
             )
@@ -296,7 +296,7 @@ class _Toolbar extends ConsumerWidget {
     final controller = ref.read(libraryViewPreferencesProvider.notifier);
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.only(bottom: BifrostSpace.s8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -432,7 +432,7 @@ class _Notice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: AppSpacing.xs),
+    padding: const EdgeInsets.only(top: BifrostSpace.s4),
     child: Text(
       text,
       textAlign: TextAlign.right,
@@ -492,7 +492,7 @@ class _Contents extends ConsumerWidget {
           // A gap between the two grids, so the files start a row of their
           // own rather than running on from the last folder.
           if (layout == ViewLayout.grid && folder.folders.isNotEmpty)
-            const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.sm)),
+            const SliverToBoxAdapter(child: SizedBox(height: BifrostSpace.s8)),
           FileSlivers(files: folder.files, layout: layout),
           if (ref.watch(libraryViewPreferencesProvider).type case final type?
               when folder.filteredToNothing)
@@ -537,12 +537,12 @@ class _FolderTile extends ConsumerWidget {
             .read(libraryViewControllerProvider.notifier)
             .openFolder(library.uuid, folder.path),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.sm),
+          padding: const EdgeInsets.all(BifrostSpace.s8),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               const Icon(Icons.folder_outlined),
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: BifrostSpace.s8),
               Text(
                 folder.name,
                 style: theme.textTheme.bodySmall,
@@ -571,7 +571,7 @@ class _NoneOfType extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.all(BifrostSpace.s24),
       child: Column(
         children: [
           Text(
@@ -581,7 +581,7 @@ class _NoneOfType extends ConsumerWidget {
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: BifrostSpace.s16),
           FilledButton.icon(
             onPressed: () => ref
                 .read(libraryViewPreferencesProvider.notifier)
@@ -604,7 +604,7 @@ class _Message extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.all(BifrostSpace.s24),
       child: Text(text, textAlign: TextAlign.center),
     ),
   );

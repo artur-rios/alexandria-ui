@@ -1,8 +1,8 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/breakpoints.dart';
 import '../../catalog/presentation/catalog_search_view.dart';
 import '../domain/shell_destination.dart';
@@ -42,8 +42,8 @@ class ShellMenuBar extends ConsumerWidget {
       color: theme.colorScheme.surfaceContainer,
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: AppSpacing.xs,
+          horizontal: BifrostSpace.s8,
+          vertical: BifrostSpace.s4,
         ),
         child: Row(
           children: [
@@ -65,7 +65,7 @@ class ShellMenuBar extends ConsumerWidget {
                 SettingsMenu(showsLabel: showsLabels),
               ],
             ),
-            const SizedBox(width: AppSpacing.md),
+            const SizedBox(width: BifrostSpace.s16),
             if (searchable)
               Expanded(
                 child: Align(

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,7 +8,6 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../catalog/domain/catalog_file.dart';
 import '../application/document_viewer_controller.dart';
 import '../domain/document_gateway.dart';
@@ -143,7 +143,7 @@ class _BookView extends ConsumerWidget {
       children: [
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.xl),
+            padding: const EdgeInsets.all(BifrostSpace.s32),
             child: Center(
               child: ConstrainedBox(
                 // A measure rather than the window's width: a line of text
@@ -162,7 +162,7 @@ class _BookView extends ConsumerWidget {
         ),
         const Divider(height: 1, thickness: 1),
         Padding(
-          padding: const EdgeInsets.all(AppSpacing.sm),
+          padding: const EdgeInsets.all(BifrostSpace.s8),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -173,12 +173,12 @@ class _BookView extends ConsumerWidget {
                     ? () => unawaited(controller.previous())
                     : null,
               ),
-              const SizedBox(width: AppSpacing.md),
+              const SizedBox(width: BifrostSpace.s16),
               Text(
                 l10n.viewerChapterOf(state.position + 1, state.chapters.length),
                 style: theme.textTheme.bodyMedium,
               ),
-              const SizedBox(width: AppSpacing.md),
+              const SizedBox(width: BifrostSpace.s16),
               IconButton(
                 tooltip: l10n.viewerNext,
                 icon: const Icon(Icons.chevron_right),

@@ -1,8 +1,8 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../domain/catalog_file.dart';
 import '../domain/file_type.dart';
 import '../domain/view_layout.dart';
@@ -50,8 +50,8 @@ const SliverGridDelegate fileGridDelegate =
     SliverGridDelegateWithMaxCrossAxisExtent(
       maxCrossAxisExtent: 220,
       childAspectRatio: 4 / 3,
-      mainAxisSpacing: AppSpacing.sm,
-      crossAxisSpacing: AppSpacing.sm,
+      mainAxisSpacing: BifrostSpace.s8,
+      crossAxisSpacing: BifrostSpace.s8,
     );
 
 /// One file as a tile: it opens the file, and its details are the button in
@@ -78,7 +78,7 @@ class FileTile extends ConsumerWidget {
             child: InkWell(
               onTap: () => openFile(context, ref, file, shown: shown),
               child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.sm),
+                padding: const EdgeInsets.all(BifrostSpace.s8),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -88,7 +88,7 @@ class FileTile extends ConsumerWidget {
                           : Icons.insert_drive_file_outlined,
                       color: file.isMissing ? theme.colorScheme.error : null,
                     ),
-                    const SizedBox(height: AppSpacing.sm),
+                    const SizedBox(height: BifrostSpace.s8),
                     Text(
                       displayName(file),
                       style: theme.textTheme.bodySmall,
@@ -158,7 +158,7 @@ class FileRow extends ConsumerWidget {
           ? Row(
               children: [
                 Expanded(child: Text(displayName(file))),
-                const SizedBox(width: AppSpacing.md),
+                const SizedBox(width: BifrostSpace.s16),
                 Expanded(
                   child: Text(
                     file.path,
@@ -185,7 +185,7 @@ class FileRow extends ConsumerWidget {
           if (file.durationSeconds case final double seconds
               when file.type == FileType.audio)
             Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.sm),
+              padding: const EdgeInsets.only(right: BifrostSpace.s8),
               child: Text(
                 formatDuration(seconds),
                 style: theme.textTheme.bodySmall,

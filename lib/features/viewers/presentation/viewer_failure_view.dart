@@ -1,9 +1,9 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../domain/file_viewer.dart';
 
 /// What a viewer shows when it cannot present the file (FR-VW-08).
@@ -34,12 +34,12 @@ class ViewerFailureView extends ConsumerWidget {
 
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
+        padding: const EdgeInsets.all(BifrostSpace.s32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(_icon, size: AppSpacing.xl, color: theme.colorScheme.error),
-            const SizedBox(height: AppSpacing.md),
+            Icon(_icon, size: BifrostSpace.s32, color: theme.colorScheme.error),
+            const SizedBox(height: BifrostSpace.s16),
             Text(
               _message(l10n),
               style: theme.textTheme.titleMedium,
@@ -50,7 +50,7 @@ class ViewerFailureView extends ConsumerWidget {
             // document, an encrypted one, and a format nothing decodes are
             // none of them fixed by indexing again.
             if (failure == ViewerFailure.missingOnDisk) ...[
-              const SizedBox(height: AppSpacing.lg),
+              const SizedBox(height: BifrostSpace.s24),
               OutlinedButton.icon(
                 onPressed: () => ref
                     .read(indexRunsControllerProvider.notifier)

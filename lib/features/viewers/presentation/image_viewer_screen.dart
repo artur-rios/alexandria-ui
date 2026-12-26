@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/playback_colors.dart';
 import '../../catalog/domain/catalog_file.dart';
 import '../application/image_viewer_controller.dart';
@@ -102,7 +102,7 @@ class _ImageViewerScreenState extends ConsumerState<ImageViewerScreen> {
                   icon: const Icon(Icons.fit_screen_outlined),
                   onPressed: _resetFit,
                 ),
-                const SizedBox(width: AppSpacing.sm),
+                const SizedBox(width: BifrostSpace.s8),
               ],
             ),
             body: switch (state.stage) {
@@ -193,7 +193,7 @@ class _Failed extends ConsumerWidget {
         ),
         if (failure == ViewerFailure.unreadable && state.hasNext)
           Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+            padding: const EdgeInsets.only(bottom: BifrostSpace.s32),
             child: FilledButton.icon(
               onPressed: ref.read(imageViewerControllerProvider.notifier).next,
               icon: const Icon(Icons.chevron_right),
@@ -219,7 +219,7 @@ class _ImageBar extends ConsumerWidget {
     return Material(
       color: theme.colorScheme.surfaceContainerHigh,
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.sm),
+        padding: const EdgeInsets.all(BifrostSpace.s8),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -228,12 +228,12 @@ class _ImageBar extends ConsumerWidget {
               icon: const Icon(Icons.chevron_left),
               onPressed: state.hasPrevious ? controller.previous : null,
             ),
-            const SizedBox(width: AppSpacing.md),
+            const SizedBox(width: BifrostSpace.s16),
             Text(
               l10n.imageOf(state.index + 1, state.files.length),
               style: theme.textTheme.bodyMedium,
             ),
-            const SizedBox(width: AppSpacing.md),
+            const SizedBox(width: BifrostSpace.s16),
             IconButton(
               tooltip: l10n.imageNext,
               icon: const Icon(Icons.chevron_right),

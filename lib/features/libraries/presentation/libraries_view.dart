@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,7 +8,6 @@ import '../../../core/di/providers.dart';
 import '../../../core/failures/failure.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../indexing/domain/index_run.dart';
 import '../../shell/domain/shell_destination.dart';
 import '../../shell/presentation/async_state_view.dart';
@@ -57,7 +57,7 @@ class _ManageLibrariesDialog extends StatelessWidget {
               context,
             ).colorScheme.surface.withValues(alpha: 0),
             body: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
+              padding: const EdgeInsets.all(BifrostSpace.s24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -78,7 +78,7 @@ class _ManageLibrariesDialog extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: BifrostSpace.s16),
                   const Expanded(child: LibrariesView()),
                 ],
               ),
@@ -112,10 +112,10 @@ class LibrariesView extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(l10n.librariesExplanation, style: theme.textTheme.bodyMedium),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: BifrostSpace.s16),
         Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
+          spacing: BifrostSpace.s8,
+          runSpacing: BifrostSpace.s8,
           children: [
             FilledButton.icon(
               // The screen's primary action, focused so it is reachable from
@@ -128,7 +128,7 @@ class LibrariesView extends ConsumerWidget {
             const LibraryRefreshAction(),
           ],
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: BifrostSpace.s16),
         const LibraryRefreshReport(),
         Expanded(
           child: AsyncStateView(

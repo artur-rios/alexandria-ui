@@ -1,12 +1,12 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../shell/presentation/async_state_view.dart';
 import '../../shell/presentation/confirmation_dialog.dart';
 import '../application/reading_lists_controller.dart';
@@ -43,13 +43,13 @@ class ReadingListsScreen extends ConsumerWidget {
         ),
       ),
       body: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
+        padding: const EdgeInsets.all(BifrostSpace.s24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const _CreateField(),
             const _Notice(),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: BifrostSpace.s16),
             Expanded(
               child: AsyncStateView(
                 value: lists,
@@ -120,9 +120,9 @@ class _CreateFieldState extends ConsumerState<_CreateField> {
             onSubmitted: (_) => unawaited(form.create()),
           ),
         ),
-        const SizedBox(width: AppSpacing.md),
+        const SizedBox(width: BifrostSpace.s16),
         Padding(
-          padding: const EdgeInsets.only(top: AppSpacing.sm),
+          padding: const EdgeInsets.only(top: BifrostSpace.s8),
           child: FilledButton.icon(
             onPressed: state.isCreating ? null : () => unawaited(form.create()),
             icon: const Icon(Icons.add),
@@ -154,7 +154,7 @@ class _Notice extends ConsumerWidget {
     };
 
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      padding: const EdgeInsets.only(top: BifrostSpace.s8),
       child: Row(
         children: [
           Expanded(
@@ -197,7 +197,7 @@ class _ReadingListTile extends ConsumerWidget {
         children: [
           if (readingList.items.isEmpty)
             Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
+              padding: const EdgeInsets.all(BifrostSpace.s16),
               child: Text(l10n.readingListEmpty),
             )
           else
@@ -357,10 +357,10 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+        BifrostSpace.s24,
         0,
-        AppSpacing.md,
-        AppSpacing.md,
+        BifrostSpace.s16,
+        BifrostSpace.s16,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -388,7 +388,7 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
           // AF-01: issue fields belong to a comic series and are not shown for
           // a standalone book.
           if (widget.countsIssues) ...[
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: BifrostSpace.s8),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -405,7 +405,7 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
                     onSubmitted: (_) => _save(editor, state),
                   ),
                 ),
-                const SizedBox(width: AppSpacing.md),
+                const SizedBox(width: BifrostSpace.s16),
                 Expanded(
                   child: TextField(
                     controller: _total,
@@ -425,7 +425,7 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
           // AF-03 and AF-04: the core's reason, over progress it did not
           // change.
           if (state.rejection case final rejection?) ...[
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: BifrostSpace.s8),
             Text(
               rejection.localizedMessage(l10n),
               style: theme.textTheme.bodySmall?.copyWith(
@@ -434,7 +434,7 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
             ),
           ],
 
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: BifrostSpace.s8),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
@@ -442,7 +442,7 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
                 onPressed: state.isSaving ? null : editor.close,
                 child: Text(l10n.cancel),
               ),
-              const SizedBox(width: AppSpacing.sm),
+              const SizedBox(width: BifrostSpace.s8),
               FilledButton(
                 onPressed: state.isSaving
                     ? null

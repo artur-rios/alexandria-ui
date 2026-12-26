@@ -1,12 +1,12 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../catalog/application/music_metadata_editor.dart';
 import '../domain/file_details.dart';
 import '../domain/music_metadata.dart';
@@ -117,12 +117,12 @@ class _MusicMetadataFormState extends ConsumerState<MusicMetadataForm> {
                       ? null
                       : ref.read(musicMetadataEditorProvider.notifier).submit(),
                 ),
-                const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: BifrostSpace.s8),
               ],
 
               // AF-02: the core disagreed, and its reason is the final word.
               if (state.rejection case final rejection?) ...[
-                const SizedBox(height: AppSpacing.xs),
+                const SizedBox(height: BifrostSpace.s4),
                 Text(
                   rejection.localizedMessage(l10n),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -145,8 +145,8 @@ class _MusicMetadataFormState extends ConsumerState<MusicMetadataForm> {
               : () => ref.read(musicMetadataEditorProvider.notifier).submit(),
           child: state.isSaving
               ? const SizedBox(
-                  width: AppSpacing.md,
-                  height: AppSpacing.md,
+                  width: BifrostSpace.s16,
+                  height: BifrostSpace.s16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : Text(l10n.musicMetadataSave),

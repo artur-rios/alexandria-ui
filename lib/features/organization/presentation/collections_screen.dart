@@ -1,12 +1,12 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../shell/presentation/async_state_view.dart';
 import '../../shell/presentation/confirmation_dialog.dart';
 import '../application/collections_controller.dart';
@@ -47,7 +47,7 @@ class CollectionsScreen extends ConsumerWidget {
         ),
       ),
       body: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
+        padding: const EdgeInsets.all(BifrostSpace.s24),
         child: open != null
             ? CollectionMembersView(collection: open)
             : Column(
@@ -55,7 +55,7 @@ class CollectionsScreen extends ConsumerWidget {
                 children: [
                   const _NameField(),
                   const _Notice(),
-                  const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: BifrostSpace.s16),
                   Expanded(
                     child: AsyncStateView(
                       value: collections,
@@ -139,9 +139,9 @@ class _NameFieldState extends ConsumerState<_NameField> {
                 ),
               ),
             ),
-            const SizedBox(width: AppSpacing.md),
+            const SizedBox(width: BifrostSpace.s16),
             Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              padding: const EdgeInsets.only(top: BifrostSpace.s8),
               child: FilledButton.icon(
                 onPressed: state.isWriting
                     ? null
@@ -155,9 +155,9 @@ class _NameFieldState extends ConsumerState<_NameField> {
               ),
             ),
             if (renaming) ...[
-              const SizedBox(width: AppSpacing.sm),
+              const SizedBox(width: BifrostSpace.s8),
               Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                padding: const EdgeInsets.only(top: BifrostSpace.s8),
                 child: TextButton(
                   onPressed: form.cancelRenaming,
                   child: Text(l10n.cancel),
@@ -170,7 +170,7 @@ class _NameFieldState extends ConsumerState<_NameField> {
         // Step 2: what a new collection will hold, fixed at creation. Not
         // offered while renaming — the kind is not a thing a rename changes.
         if (!renaming) ...[
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: BifrostSpace.s8),
           Align(
             alignment: Alignment.centerLeft,
             child: SegmentedButton<CollectionKind>(
@@ -215,7 +215,7 @@ class _Notice extends ConsumerWidget {
     };
 
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      padding: const EdgeInsets.only(top: BifrostSpace.s8),
       child: Row(
         children: [
           Expanded(

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../lifecycle/presentation/delete_record_button.dart';
 import '../../shell/presentation/async_state_view.dart';
 import '../domain/bookmark.dart';
@@ -38,14 +38,14 @@ class BookmarksView extends ConsumerWidget {
             label: Text(l10n.bookmarkAdd),
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: BifrostSpace.s16),
 
         // The form is inline rather than a dialog: creating one bookmark after
         // another is what an owner filing a session's reading does, and a
         // modal makes that a sequence of interruptions.
         if (ref.watch(bookmarkFormProvider).isOpen) ...[
           const _BookmarkForm(),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: BifrostSpace.s16),
         ],
 
         // Main flow step 1: the listing opens on everything, and narrows to
@@ -61,7 +61,7 @@ class BookmarksView extends ConsumerWidget {
             noneLabel: l10n.bookmarkFilterAll,
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: BifrostSpace.s16),
         const DeletionNoticeBar(),
 
         Expanded(
@@ -236,7 +236,7 @@ class _BookmarkFormState extends ConsumerState<_BookmarkForm> {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
+        padding: const EdgeInsets.all(BifrostSpace.s16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -252,7 +252,7 @@ class _BookmarkFormState extends ConsumerState<_BookmarkForm> {
               // Return submits, from here as from any field (FR-UX-11).
               onSubmitted: (_) => unawaited(form.submit()),
             ),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: BifrostSpace.s8),
             TextField(
               controller: _url,
               enabled: !state.isSaving,
@@ -268,7 +268,7 @@ class _BookmarkFormState extends ConsumerState<_BookmarkForm> {
             // Main flow steps 3 and 5: filing is optional, so "none" is a
             // choice rather than the absence of one. Only bookmark
             // collections are listed (AF-03).
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: BifrostSpace.s8),
             _CollectionSelector(
               value: state.collectionUuid,
               enabled: !state.isSaving,
@@ -280,7 +280,7 @@ class _BookmarkFormState extends ConsumerState<_BookmarkForm> {
             // AF-02 and AF-05: the core's reason, with what the owner wrote
             // still in front of them.
             if (state.rejection case final rejection?) ...[
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: BifrostSpace.s8),
               Text(
                 rejection.localizedMessage(l10n),
                 style: theme.textTheme.bodySmall?.copyWith(
@@ -289,7 +289,7 @@ class _BookmarkFormState extends ConsumerState<_BookmarkForm> {
               ),
             ],
 
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: BifrostSpace.s16),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
@@ -297,7 +297,7 @@ class _BookmarkFormState extends ConsumerState<_BookmarkForm> {
                   onPressed: state.isSaving ? null : form.close,
                   child: Text(l10n.cancel),
                 ),
-                const SizedBox(width: AppSpacing.sm),
+                const SizedBox(width: BifrostSpace.s8),
                 FilledButton(
                   onPressed: state.isSaving
                       ? null

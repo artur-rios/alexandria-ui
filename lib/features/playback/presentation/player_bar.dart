@@ -1,9 +1,9 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../catalog/presentation/file_details_view.dart';
 import '../../catalog/presentation/music_display_name.dart';
 import '../application/audio_playback_state.dart';
@@ -50,13 +50,13 @@ class PlayerBar extends ConsumerWidget {
             _Notice(message: l10n.playerSkipped(skipped)),
           Padding(
             padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm,
+              horizontal: BifrostSpace.s16,
+              vertical: BifrostSpace.s8,
             ),
             child: Row(
               children: [
                 _Cover(state: state),
-                const SizedBox(width: AppSpacing.md),
+                const SizedBox(width: BifrostSpace.s16),
                 Expanded(
                   flex: 2,
                   child: current == null
@@ -102,7 +102,7 @@ class PlayerBar extends ConsumerWidget {
                       ? controller.next
                       : null,
                 ),
-                const SizedBox(width: AppSpacing.sm),
+                const SizedBox(width: BifrostSpace.s8),
                 Expanded(flex: 3, child: _Seek(state: state)),
                 IconButton(
                   tooltip: l10n.playerClose,
@@ -195,9 +195,9 @@ class _Notice extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.sm,
-        AppSpacing.md,
+        BifrostSpace.s16,
+        BifrostSpace.s8,
+        BifrostSpace.s16,
         0,
       ),
       child: Row(
@@ -207,7 +207,7 @@ class _Notice extends StatelessWidget {
             size: 18,
             color: theme.colorScheme.onSurfaceVariant,
           ),
-          const SizedBox(width: AppSpacing.sm),
+          const SizedBox(width: BifrostSpace.s8),
           Expanded(child: Text(message, style: theme.textTheme.bodySmall)),
           ?action,
         ],

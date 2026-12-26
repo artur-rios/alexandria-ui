@@ -1,11 +1,11 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../updates/application/update_state.dart';
 import '../../updates/domain/install_kind.dart';
 import '../../updates/presentation/update_dialog.dart';
@@ -49,7 +49,7 @@ class PreferencesDialog extends ConsumerWidget {
             children: [
               if (preferences.lastChangeUnsaved) ...[
                 _UnsavedNotice(message: l10n.preferencesUnsaved),
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: BifrostSpace.s16),
               ],
 
               _GroupLabel(l10n.preferencesThemeLabel),
@@ -70,7 +70,7 @@ class PreferencesDialog extends ConsumerWidget {
                 ),
               ),
 
-              const SizedBox(height: AppSpacing.md),
+              const SizedBox(height: BifrostSpace.s16),
               _GroupLabel(l10n.preferencesLanguageLabel),
               // Keyed by a tag rather than by the nullable locale itself:
               // "follow the system" is `null`, and a null group value would
@@ -97,7 +97,7 @@ class PreferencesDialog extends ConsumerWidget {
               // never checks (update-check design §1).
               if (ref.read(installKindProbeProvider).detect() !=
                   InstallKind.flatpak) ...[
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: BifrostSpace.s16),
                 SwitchListTile(
                   title: Text(l10n.updatesCheckLabel),
                   subtitle: Text(l10n.updatesCheckDescription),
@@ -115,7 +115,7 @@ class PreferencesDialog extends ConsumerWidget {
                 ),
               ],
 
-              const SizedBox(height: AppSpacing.md),
+              const SizedBox(height: BifrostSpace.s16),
               // No `_GroupLabel` here: a group of one control restating its
               // own name in a label above it would be the same redundancy
               // this fixes, only moved rather than removed. The switch names
@@ -154,7 +154,7 @@ class _GroupLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+    padding: const EdgeInsets.only(bottom: BifrostSpace.s4),
     child: Text(text, style: Theme.of(context).textTheme.titleSmall),
   );
 }
@@ -170,10 +170,10 @@ class _UnsavedNotice extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.sm),
+      padding: const EdgeInsets.all(BifrostSpace.s8),
       decoration: BoxDecoration(
         color: theme.colorScheme.errorContainer,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(BifrostRadius.field),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -182,7 +182,7 @@ class _UnsavedNotice extends StatelessWidget {
             Icons.warning_amber_outlined,
             color: theme.colorScheme.onErrorContainer,
           ),
-          const SizedBox(width: AppSpacing.sm),
+          const SizedBox(width: BifrostSpace.s8),
           Expanded(
             child: Text(
               message,

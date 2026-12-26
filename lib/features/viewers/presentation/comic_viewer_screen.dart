@@ -1,12 +1,12 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/playback_colors.dart';
 import '../../catalog/domain/catalog_file.dart';
 import '../application/comic_viewer_controller.dart';
@@ -98,7 +98,7 @@ class ComicViewerScreen extends ConsumerWidget {
                   icon: const Icon(Icons.width_normal_outlined),
                   onPressed: () => controller.fit(ComicFit.width),
                 ),
-                const SizedBox(width: AppSpacing.sm),
+                const SizedBox(width: BifrostSpace.s8),
               ],
             ),
             body: switch (state.stage) {
@@ -182,8 +182,8 @@ class _PageBar extends ConsumerWidget {
               width: double.infinity,
               color: theme.colorScheme.errorContainer,
               padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.xs,
+                horizontal: BifrostSpace.s16,
+                vertical: BifrostSpace.s4,
               ),
               child: Text(
                 l10n.comicPagesSkipped(
@@ -196,7 +196,7 @@ class _PageBar extends ConsumerWidget {
             ),
 
           Padding(
-            padding: const EdgeInsets.all(AppSpacing.sm),
+            padding: const EdgeInsets.all(BifrostSpace.s8),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -207,12 +207,12 @@ class _PageBar extends ConsumerWidget {
                       ? () => unawaited(controller.previous())
                       : null,
                 ),
-                const SizedBox(width: AppSpacing.md),
+                const SizedBox(width: BifrostSpace.s16),
                 Text(
                   l10n.comicPageOf(state.page, state.pageCount),
                   style: theme.textTheme.bodyMedium,
                 ),
-                const SizedBox(width: AppSpacing.md),
+                const SizedBox(width: BifrostSpace.s16),
                 IconButton(
                   tooltip: l10n.comicNextPage,
                   icon: const Icon(Icons.chevron_right),

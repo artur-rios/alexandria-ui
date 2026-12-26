@@ -1,7 +1,7 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 
 /// The modal every destructive action goes through (FR-UX-10, BR-07).
 ///
@@ -75,7 +75,7 @@ class ConfirmationDialog extends StatelessWidget {
         children: [
           Text(message),
           if (notice != null) ...[
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: BifrostSpace.s16),
             Text(
               notice,
               style: theme.textTheme.bodySmall?.copyWith(

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/playback_colors.dart';
 import '../../catalog/domain/catalog_file.dart';
 import '../application/video_playback_controller.dart';
@@ -157,7 +157,7 @@ class _Controls extends ConsumerWidget {
     return Material(
       color: theme.colorScheme.surfaceContainerHigh,
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.sm),
+        padding: const EdgeInsets.all(BifrostSpace.s8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -179,7 +179,7 @@ class _Controls extends ConsumerWidget {
             Wrap(
               alignment: WrapAlignment.center,
               crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: AppSpacing.sm,
+              spacing: BifrostSpace.s8,
               children: [
                 IconButton(
                   tooltip: l10n.videoSeekBackward,
@@ -329,7 +329,7 @@ class _ResumePrompt extends ConsumerWidget {
 
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
+        padding: const EdgeInsets.all(BifrostSpace.s32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -340,9 +340,9 @@ class _ResumePrompt extends ConsumerWidget {
               ),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: BifrostSpace.s24),
             Wrap(
-              spacing: AppSpacing.md,
+              spacing: BifrostSpace.s16,
               alignment: WrapAlignment.center,
               children: [
                 OutlinedButton(
@@ -375,16 +375,16 @@ class _PlaybackFailed extends ConsumerWidget {
 
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
+        padding: const EdgeInsets.all(BifrostSpace.s32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               state.isMissing ? Icons.search_off : Icons.videocam_off_outlined,
               color: theme.colorScheme.error,
-              size: AppSpacing.xl,
+              size: BifrostSpace.s32,
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: BifrostSpace.s16),
             Text(
               // AF-01 and AF-02 are different problems with different answers,
               // so they read differently.
@@ -395,7 +395,7 @@ class _PlaybackFailed extends ConsumerWidget {
               textAlign: TextAlign.center,
             ),
             if (state.failure case final failure?) ...[
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: BifrostSpace.s8),
               Text(
                 failure.localizedMessage(l10n),
                 style: theme.textTheme.bodySmall?.copyWith(
@@ -407,7 +407,7 @@ class _PlaybackFailed extends ConsumerWidget {
             // AF-01 offers the re-scan; AF-02 has nothing to offer, because a
             // format the engine cannot read is not fixed by indexing again.
             if (state.isMissing) ...[
-              const SizedBox(height: AppSpacing.lg),
+              const SizedBox(height: BifrostSpace.s24),
               OutlinedButton.icon(
                 onPressed: () => ref
                     .read(indexRunsControllerProvider.notifier)

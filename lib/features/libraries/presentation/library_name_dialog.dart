@@ -1,11 +1,11 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/failures/failure.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 
 /// Asks over [context] what to call a library, offering [suggestion].
 ///
@@ -128,7 +128,7 @@ class _LibraryNameDialogState extends State<LibraryNameDialog> {
               onSubmitted: (_) => unawaited(_confirm()),
             ),
             if (_failure case final failure?) ...[
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: BifrostSpace.s8),
               Text(
                 failure.localizedMessage(l10n),
                 style: theme.textTheme.bodySmall?.copyWith(

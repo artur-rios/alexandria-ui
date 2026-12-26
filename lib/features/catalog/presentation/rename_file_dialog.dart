@@ -1,12 +1,12 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../application/file_rename_controller.dart';
 import '../domain/catalog_file.dart';
 import '../domain/file_name.dart';
@@ -97,14 +97,14 @@ class _RenameFileDialogState extends ConsumerState<RenameFileDialog> {
             // AF-02: what the core refused, and the promise that goes with a
             // disk failure — neither the catalog nor the file changed.
             if (state.failure case final failure?) ...[
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: BifrostSpace.s8),
               Text(
                 failure.localizedMessage(l10n),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.error,
                 ),
               ),
-              const SizedBox(height: AppSpacing.xs),
+              const SizedBox(height: BifrostSpace.s4),
               Text(
                 l10n.renameNothingChanged,
                 style: theme.textTheme.bodySmall?.copyWith(
@@ -124,8 +124,8 @@ class _RenameFileDialogState extends ConsumerState<RenameFileDialog> {
           onPressed: state.isSaving ? null : () => controller.submit(),
           child: state.isSaving
               ? const SizedBox(
-                  width: AppSpacing.md,
-                  height: AppSpacing.md,
+                  width: BifrostSpace.s16,
+                  height: BifrostSpace.s16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : Text(l10n.renameSubmit),

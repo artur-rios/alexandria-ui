@@ -1,12 +1,12 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../shell/presentation/async_state_view.dart';
 import '../domain/collection.dart';
 import '../domain/collection_gateway.dart';
@@ -34,7 +34,7 @@ class CollectionMembersView extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Breadcrumbs(collection: collection),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: BifrostSpace.s16),
         Align(
           alignment: Alignment.centerLeft,
           child: FilledButton.icon(
@@ -44,7 +44,7 @@ class CollectionMembersView extends ConsumerWidget {
           ),
         ),
         const _Report(),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: BifrostSpace.s16),
         Expanded(
           child: AsyncStateView(
             value: members,
@@ -85,11 +85,11 @@ class _Breadcrumbs extends ConsumerWidget {
         ),
         Icon(
           Icons.chevron_right,
-          size: AppSpacing.md,
+          size: BifrostSpace.s16,
           color: theme.colorScheme.onSurfaceVariant,
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+          padding: const EdgeInsets.symmetric(horizontal: BifrostSpace.s8),
           child: Text(collection.name, style: theme.textTheme.titleMedium),
         ),
       ],
@@ -114,7 +114,7 @@ class _Report extends ConsumerWidget {
     ];
 
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      padding: const EdgeInsets.only(top: BifrostSpace.s8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

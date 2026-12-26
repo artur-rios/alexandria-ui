@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,7 +10,6 @@ import '../../lifecycle/application/open_file_holds.dart';
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/breakpoints.dart';
 import '../../catalog/domain/catalog_file.dart';
 import '../application/text_editor_controller.dart';
@@ -147,19 +147,19 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
         actions: [
           if (state.isDirty)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+              padding: const EdgeInsets.symmetric(horizontal: BifrostSpace.s8),
               child: Center(child: Text(l10n.editorUnsaved)),
             ),
           Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.md),
+            padding: const EdgeInsets.only(right: BifrostSpace.s16),
             child: FilledButton.icon(
               onPressed: state.isSaving || state.stage == EditorStage.loadFailed
                   ? null
                   : () => unawaited(editor.save()),
               icon: state.isSaving
                   ? const SizedBox(
-                      width: AppSpacing.md,
-                      height: AppSpacing.md,
+                      width: BifrostSpace.s16,
+                      height: BifrostSpace.s16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.save_outlined),
@@ -243,7 +243,7 @@ class _Source extends ConsumerWidget {
     final theme = Theme.of(context);
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.md),
+      padding: const EdgeInsets.all(BifrostSpace.s16),
       child: TextField(
         controller: controller,
         enabled: !state.isSaving,
@@ -273,7 +273,7 @@ class _Preview extends ConsumerWidget {
 
     return Markdown(
       data: content,
-      padding: const EdgeInsets.all(AppSpacing.md),
+      padding: const EdgeInsets.all(BifrostSpace.s16),
       // Every colour and size comes from the theme, so the preview reads in
       // both of them (IR-10). No style sheet is passed: the package builds its
       // own from the SDK Material theme, which is a different `ThemeData` from
@@ -380,16 +380,16 @@ class _Banner extends StatelessWidget {
     return Material(
       color: background,
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
+        padding: const EdgeInsets.all(BifrostSpace.s16),
         child: Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
           alignment: WrapAlignment.spaceBetween,
-          spacing: AppSpacing.md,
-          runSpacing: AppSpacing.sm,
+          spacing: BifrostSpace.s16,
+          runSpacing: BifrostSpace.s8,
           children: [
             Text(message, style: TextStyle(color: foreground)),
             Wrap(
-              spacing: AppSpacing.sm,
+              spacing: BifrostSpace.s8,
               children: [
                 ...actions,
                 if (onDismiss != null && actions.isEmpty)
@@ -420,23 +420,23 @@ class _LoadFailed extends StatelessWidget {
 
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
+        padding: const EdgeInsets.all(BifrostSpace.s32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               Icons.error_outline,
               color: theme.colorScheme.error,
-              size: AppSpacing.xl,
+              size: BifrostSpace.s32,
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: BifrostSpace.s16),
             Text(
               l10n.editorCouldNotRead,
               style: theme.textTheme.titleMedium,
               textAlign: TextAlign.center,
             ),
             if (failure != null) ...[
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: BifrostSpace.s8),
               Text(
                 failure.localizedMessage(l10n),
                 style: theme.textTheme.bodySmall,

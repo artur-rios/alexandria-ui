@@ -1,3 +1,4 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,7 +6,6 @@ import '../../../core/di/providers.dart';
 import '../../../core/failures/failure.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../indexing/application/index_runs_state.dart';
 import '../../indexing/domain/index_run.dart';
 import '../../indexing/presentation/run_failures_screen.dart';
@@ -49,7 +49,7 @@ class LibraryRunStatus extends ConsumerWidget {
       // as it lists the run.
       return _line(theme, [
         const Icon(Icons.sync, size: 18),
-        const SizedBox(width: AppSpacing.sm),
+        const SizedBox(width: BifrostSpace.s8),
         Expanded(
           child: Text(
             l10n.libraryRunStarting,
@@ -70,7 +70,7 @@ class LibraryRunStatus extends ConsumerWidget {
           size: 18,
           color: theme.colorScheme.error,
         ),
-        const SizedBox(width: AppSpacing.xs),
+        const SizedBox(width: BifrostSpace.s4),
       ],
       Expanded(
         child: Text(
@@ -152,10 +152,10 @@ class _Unfinished extends ConsumerWidget {
 
 Widget _line(ThemeData theme, List<Widget> children) => Padding(
   padding: const EdgeInsets.fromLTRB(
-    AppSpacing.md,
+    BifrostSpace.s16,
     0,
-    AppSpacing.sm,
-    AppSpacing.sm,
+    BifrostSpace.s8,
+    BifrostSpace.s8,
   ),
   child: Row(children: children),
 );
@@ -219,7 +219,7 @@ class LibraryRefreshAction extends ConsumerWidget {
           : () => ref.read(indexRunsControllerProvider.notifier).startRefresh(),
       icon: busy
           ? const SizedBox.square(
-              dimension: AppSpacing.md,
+              dimension: BifrostSpace.s16,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : const Icon(Icons.autorenew),
@@ -259,11 +259,11 @@ class LibraryRefreshReport extends ConsumerWidget {
     final markedMissing = (run?.counts?.markedMissing ?? 0) > 0;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      padding: const EdgeInsets.only(bottom: BifrostSpace.s16),
       child: Card(
         color: theme.colorScheme.secondaryContainer,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          padding: const EdgeInsets.symmetric(horizontal: BifrostSpace.s16),
           child: Row(
             children: [
               Expanded(child: Text(message)),

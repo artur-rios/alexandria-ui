@@ -379,7 +379,7 @@ void main() {
     // than being pushed onto one of its own.
     //
     // Material lays out a labelled `TextField` at 48 logical pixels tall,
-    // and `ShellMenuBar` wraps its row in `AppSpacing.xs` (4) of padding on
+    // and `ShellMenuBar` wraps its row in `BifrostSpace.s4` (4) of padding on
     // each side, so a bar doing its job sits at 56. 64 is the ceiling used
     // below: 8 pixels of slack for font-metric variance across platforms,
     // not so much slack that a genuinely broken layout — the field wrapping
