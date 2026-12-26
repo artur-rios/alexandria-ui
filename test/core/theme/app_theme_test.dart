@@ -89,6 +89,37 @@ void main() {
     },
   );
 
+  test(
+    'GivenEitherTheme_WhenBifrostsOwnExtensionsArePutBack_ThenItIsBifrostsTheme',
+    () {
+      // The one change made to a theme Bifrost built is the players' colours
+      // beside its own (Decision 22): with them taken out again, nothing
+      // else may differ.
+      for (final (theme, bifrost) in [
+        (
+          AppTheme.light,
+          BifrostTheme.light(
+            accent: BifrostAccents.alexandria,
+            touchTargets: false,
+          ),
+        ),
+        (
+          AppTheme.dark,
+          BifrostTheme.dark(
+            accent: BifrostAccents.alexandria,
+            touchTargets: false,
+          ),
+        ),
+      ]) {
+        expect(
+          theme.copyWith(extensions: bifrost.extensions.values),
+          bifrost,
+          reason: theme.brightness.name,
+        );
+      }
+    },
+  );
+
   test('GivenEitherTheme_WhenReadTwice_ThenItIsTheSameInstance', () {
     // An equal theme that is another instance makes MaterialApp animate
     // between the two and rebuild everything that depends on it.

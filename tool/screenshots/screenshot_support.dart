@@ -36,12 +36,13 @@ final List<String> fontsUsed = <String>[];
 /// and Bifrost's Geist and JetBrains Mono, all from the application's
 /// `FontManifest.json` (`loadBifrostFonts` registers every family there).
 ///
-/// Nothing else: the test engine draws any family it does not know in its
-/// own boxes, without trying the style's fallbacks, where a desktop would
-/// fall back to the theme's JetBrains Mono and then to the system's fonts.
-/// So the text editor's source, which still asks for `monospace` (resolved
-/// under Bifrost's package by the theme's style it is copied from) until it
-/// takes `BifrostTextStyles.mono`, is boxes here.
+/// Nothing else: the test engine answers any family it does not know with
+/// its own box font, so the first family a style names wins and its
+/// `fontFamilyFallback` is never reached, where a desktop would fall back to
+/// the theme's JetBrains Mono and then to the system's fonts. So the text
+/// editor's source, which still asks for `monospace` (resolved under
+/// Bifrost's package by the theme's style it is copied from) until it takes
+/// `BifrostTextStyles.mono`, is boxes here.
 ///
 /// Fails unless the icons are found. Call it once, before the first frame;
 /// calling it again does nothing more.

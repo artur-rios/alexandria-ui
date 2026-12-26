@@ -6,6 +6,15 @@ import 'package:material_ui/material_ui.dart';
 
 /// A state said in a line of words, with its icon before them.
 void main() {
+  /// Whether the icon [icon] finds is kept out of the semantics tree: an
+  /// `ExcludeSemantics` above it that excludes. One that does not (a
+  /// route's, while it is current) leaves it in.
+  bool excludedFromSemantics(WidgetTester tester, Finder icon) => tester
+      .widgetList<ExcludeSemantics>(
+        find.ancestor(of: icon, matching: find.byType(ExcludeSemantics)),
+      )
+      .any((widget) => widget.excluding);
+
   /// The line, 240 wide, at text [scale].
   Future<void> pump(WidgetTester tester, {double scale = 1}) async {
     tester.platformDispatcher.textScaleFactorTestValue = scale;
@@ -47,10 +56,7 @@ void main() {
         tester.getRect(icon).right,
         lessThanOrEqualTo(tester.getRect(words).left),
       );
-      expect(
-        find.ancestor(of: icon, matching: find.byType(ExcludeSemantics)),
-        findsWidgets,
-      );
+      expect(excludedFromSemantics(tester, icon), isTrue);
     },
   );
 
@@ -139,11 +145,8 @@ void main() {
       small.copyWith(color: error),
     );
     expect(
-      find.ancestor(
-        of: find.byIcon(Icons.error_outline),
-        matching: find.byType(ExcludeSemantics),
-      ),
-      findsWidgets,
+      excludedFromSemantics(tester, find.byIcon(Icons.error_outline)),
+      isTrue,
     );
   });
 }

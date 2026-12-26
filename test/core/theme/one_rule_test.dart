@@ -22,10 +22,26 @@ void main() {
   };
 
   /// What no file may write, and why.
+  ///
+  /// Nothing in `lib/` had to be exempted from these when they were widened
+  /// to every way of restyling a subtree: the application's own theme is
+  /// `BifrostTheme.light(` and `.dark(` (a named constructor, not a
+  /// `…Theme(` widget), and its one `copyWith` is on Bifrost's theme by name,
+  /// which the confined pattern below allows in `app_theme.dart` alone.
   final forbidden = <String, RegExp>{
     'a ButtonStyle built by hand': RegExp(r'\bButtonStyle\s*\('),
-    'a theme overridden for a subtree': RegExp(r'\bTheme\s*\(\s*data\s*:'),
-    'a ThemeData built by hand': RegExp(r'\bThemeData\s*\('),
+    // `Theme` cannot be built without `data`, wherever it is passed.
+    'a theme overridden for a subtree': RegExp(r'\bTheme\s*\('),
+    // FilledButtonTheme, ListTileTheme, IconButtonTheme, IconTheme and the
+    // rest of their kind, built or merged.
+    'a component theme overridden for a subtree': RegExp(
+      r'\b[A-Z]\w*Theme\s*(?:\.\s*merge\s*)?\(',
+    ),
+    // ThemeData and every component's …ThemeData, built or derived.
+    'a ThemeData built by hand': RegExp(r'\b\w*ThemeData\s*(?:\.\s*\w+\s*)?\('),
+    'the ambient theme changed and passed on': RegExp(
+      r'(?:\bTheme\s*\.\s*of\s*\([^)]*\)|\btheme)\s*\.\s*copyWith\s*\(',
+    ),
     "the old spacing scale (Bifrost's BifrostSpace replaces it)": RegExp(
       r'\bAppSpacing\b',
     ),
@@ -69,6 +85,39 @@ void main() {
               .where((line) => !line.trimLeft().startsWith('//'))
               .join('\n'),
   };
+
+  test(
+    'GivenEachWayOfRestylingASubtree_WhenItIsWritten_ThenAForbiddenPatternCatchesIt',
+    () {
+      // What the scan below is for: a pattern that misses one of these lets
+      // it into `lib/` unnoticed.
+      const samples = <String>[
+        'ButtonStyle(backgroundColor: x)',
+        'Theme(data: theme, child: x)',
+        'Theme(key: k, data: theme, child: x)',
+        'Theme(\n  key: k,\n  data: theme,\n  child: x,\n)',
+        'FilledButtonTheme(data: d, child: x)',
+        'ListTileTheme(dense: true, child: x)',
+        'IconButtonTheme(data: d, child: x)',
+        'IconTheme(data: d, child: x)',
+        'ListTileTheme.merge(dense: true, child: x)',
+        'ThemeData(useMaterial3: true)',
+        'ThemeData.light()',
+        'ThemeData.dark()',
+        'ThemeData.from(colorScheme: s)',
+        'FilledButtonThemeData(style: s)',
+        'Theme.of(context).copyWith(dividerColor: c)',
+        'theme.copyWith(dividerColor: c)',
+      ];
+
+      final missed = [
+        for (final sample in samples)
+          if (!forbidden.values.any((pattern) => pattern.hasMatch(sample)))
+            sample,
+      ];
+      expect(missed, isEmpty, reason: 'no pattern catches these');
+    },
+  );
 
   test(
     'GivenTheSourceTree_WhenItIsScanned_ThenOnlyTheNamedExceptionsStyleByHand',
