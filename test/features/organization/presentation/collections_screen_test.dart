@@ -441,6 +441,45 @@ void main() {
         ),
     ];
 
+    for (final scale in [1.0, 1.5, 2.0]) {
+      testWidgets('GivenTextAt${scale}x_WhenCollectionsAreOpen'
+          '_ThenCreateIsCentredOnTheNameField', (tester) async {
+        scaleTheText(tester, scale);
+        await openCollections(tester, size: Breakpoint.minimumWindowSize);
+
+        tester.expectTheButtonCentredOnTheField(
+          CollectionsScreen,
+          inScreen(
+            find.widgetWithText(
+              FilledButton,
+              messages(tester).collectionCreate,
+            ),
+          ),
+        );
+      });
+
+      testWidgets('GivenTextAt${scale}x_WhenACollectionIsBeingRenamed'
+          '_ThenSaveAndCancelAreCentredOnTheNameField', (tester) async {
+        scaleTheText(tester, scale);
+        await openCollections(tester, size: Breakpoint.minimumWindowSize);
+        await tester.tap(inScreen(find.byIcon(Icons.edit_outlined)));
+        await tester.pumpAndSettle();
+
+        final l10n = messages(tester);
+        tester
+          ..expectTheButtonCentredOnTheField(
+            CollectionsScreen,
+            inScreen(
+              find.widgetWithText(FilledButton, l10n.collectionRenameSave),
+            ),
+          )
+          ..expectTheButtonCentredOnTheField(
+            CollectionsScreen,
+            inScreen(find.widgetWithText(TextButton, l10n.cancel)),
+          );
+      });
+    }
+
     testWidgets(
       'GivenCollections_WhenOpened_ThenItIsAFullScreenDialogShowingADialogPageWithItsCloseButton',
       (tester) async {

@@ -8,6 +8,7 @@ import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/beside_a_field.dart';
 import '../../shell/presentation/confirmation_dialog.dart';
 import '../../shell/presentation/dialog_page.dart';
 import '../../shell/presentation/icon_beside_text.dart';
@@ -127,8 +128,7 @@ class _CreateFieldState extends ConsumerState<_CreateField> {
           ),
         ),
         const SizedBox(width: BifrostSpace.s16),
-        Padding(
-          padding: const EdgeInsets.only(top: BifrostSpace.s8),
+        BesideAField(
           child: FilledButton.icon(
             onPressed: state.isCreating ? null : () => unawaited(form.create()),
             icon: const Icon(Icons.add),

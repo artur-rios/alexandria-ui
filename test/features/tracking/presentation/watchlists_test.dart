@@ -476,6 +476,21 @@ void main() {
     Finder inScreen(Finder finder) =>
         find.descendant(of: find.byType(WatchlistsScreen), matching: finder);
 
+    for (final scale in [1.0, 1.5, 2.0]) {
+      testWidgets('GivenTextAt${scale}x_WhenWatchlistsAreOpen'
+          '_ThenCreateIsCentredOnTheNameField', (tester) async {
+        scaleTheText(tester, scale);
+        await openWatchlists(tester, size: Breakpoint.minimumWindowSize);
+
+        tester.expectTheButtonCentredOnTheField(
+          WatchlistsScreen,
+          inScreen(
+            find.widgetWithText(FilledButton, messages(tester).watchlistCreate),
+          ),
+        );
+      });
+    }
+
     testWidgets(
       'GivenWatchlists_WhenOpened_ThenItIsAFullScreenDialogShowingADialogPageWithItsCloseButton',
       (tester) async {

@@ -120,6 +120,22 @@ extension DialogPageChecks on WidgetTester {
     expect(getRect(body).bottom - getRect(lastRow).bottom, BifrostSpace.s24);
   }
 
+  /// Expects [button], beside [screen]'s name field, to stand centre to
+  /// centre with the field's box (its outline: the field shows no error
+  /// line here), within a pixel. The button's drawn box is its `Material`,
+  /// inside the larger box it takes taps in.
+  void expectTheButtonCentredOnTheField(Type screen, Finder button) {
+    final box = getRect(inPage(screen, find.byType(TextField)).first);
+    final drawn = getRect(
+      find.descendant(of: button, matching: find.byType(Material)).first,
+    );
+    expect(
+      (drawn.center.dy - box.center.dy).abs(),
+      lessThanOrEqualTo(1),
+      reason: 'button $drawn, field $box',
+    );
+  }
+
   /// Expects the first two of [cards] to stand `BifrostSpace.s8` apart.
   void expectTheCardsApart(Finder cards) {
     expect(cards, findsAtLeastNWidgets(2));

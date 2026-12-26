@@ -447,6 +447,24 @@ void main() {
     Finder inScreen(Finder finder) =>
         find.descendant(of: find.byType(ReadingListsScreen), matching: finder);
 
+    for (final scale in [1.0, 1.5, 2.0]) {
+      testWidgets('GivenTextAt${scale}x_WhenReadingListsAreOpen'
+          '_ThenCreateIsCentredOnTheNameField', (tester) async {
+        scaleTheText(tester, scale);
+        await openLists(tester, size: Breakpoint.minimumWindowSize);
+
+        tester.expectTheButtonCentredOnTheField(
+          ReadingListsScreen,
+          inScreen(
+            find.widgetWithText(
+              FilledButton,
+              messages(tester).readingListCreate,
+            ),
+          ),
+        );
+      });
+    }
+
     testWidgets(
       'GivenReadingLists_WhenOpened_ThenItIsAFullScreenDialogShowingADialogPageWithItsCloseButton',
       (tester) async {
