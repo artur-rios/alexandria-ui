@@ -1059,24 +1059,27 @@ void main() {
       },
     );
 
-    for (final (name, ask) in [
-      ('WithTheLeavingQuestion', leaveUnsaved),
-      ('WithTheChangedOnDiskQuestion', changedOnDisk),
-    ]) {
-      testWidgets('GivenTheMinimumWindowWithTextAtOneAndAHalfTimesItsSize'
-          '_WhenTheEditorIsOpen${name}_ThenNothingOverflows', (tester) async {
-        scaleTheText(tester, 1.5);
-        await ask(tester, size: const Size(1024, 640));
+    // The plan's global constraint: every bar at 1.5× and at 2×.
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (name, ask) in [
+        ('WithTheLeavingQuestion', leaveUnsaved),
+        ('WithTheChangedOnDiskQuestion', changedOnDisk),
+      ]) {
+        testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+            '_WhenTheEditorIsOpen${name}_ThenNothingOverflows', (tester) async {
+          scaleTheText(tester, scale);
+          await ask(tester, size: const Size(1024, 640));
 
-        expect(tester.takeException(), isNull);
-        // The split is stacked at the minimum window, and both panes stay.
-        expect(editorField, findsOneWidget);
-        expect(find.byType(Markdown), findsOneWidget);
-        expect(
-          tester.getRect(find.byType(Markdown)).top,
-          greaterThanOrEqualTo(tester.getRect(editorField).bottom),
-        );
-      });
+          expect(tester.takeException(), isNull);
+          // The split is stacked at the minimum window, and both panes stay.
+          expect(editorField, findsOneWidget);
+          expect(find.byType(Markdown), findsOneWidget);
+          expect(
+            tester.getRect(find.byType(Markdown)).top,
+            greaterThanOrEqualTo(tester.getRect(editorField).bottom),
+          );
+        });
+      }
     }
   });
 }

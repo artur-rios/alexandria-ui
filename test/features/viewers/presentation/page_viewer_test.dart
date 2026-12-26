@@ -692,41 +692,44 @@ void main() {
       );
     });
 
-    for (final (state, engine, type, name, outcome) in [
-      ('WithEveryNotice', true, FileType.html, 'Article.html', everything),
-      (
-        'OnAMarkdownFile',
-        false,
-        FileType.text,
-        'Notes.md',
-        FakePageGateway.markdown,
-      ),
-      (
-        'AndItFailed',
-        false,
-        FileType.html,
-        'Article.html',
-        FakePageGateway.missing,
-      ),
-    ]) {
-      testWidgets('GivenTheMinimumWindowWithTextAtOneAndAHalfTimesItsSize'
-          '_WhenThePageViewerIsOpen${state}_ThenNothingOverflows', (
-        tester,
-      ) async {
-        scaleTheText(tester, 1.5);
-        if (engine) refuseTheSandbox(tester);
-        await open(
+    // The plan's global constraint: every bar at 1.5× and at 2×.
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (state, engine, type, name, outcome) in [
+        ('WithEveryNotice', true, FileType.html, 'Article.html', everything),
+        (
+          'OnAMarkdownFile',
+          false,
+          FileType.text,
+          'Notes.md',
+          FakePageGateway.markdown,
+        ),
+        (
+          'AndItFailed',
+          false,
+          FileType.html,
+          'Article.html',
+          FakePageGateway.missing,
+        ),
+      ]) {
+        testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+            '_WhenThePageViewerIsOpen${state}_ThenNothingOverflows', (
           tester,
-          size: const Size(1024, 640),
-          engine: engine,
-          type: type,
-          name: name,
-          outcome: outcome,
-        );
+        ) async {
+          scaleTheText(tester, scale);
+          if (engine) refuseTheSandbox(tester);
+          await open(
+            tester,
+            size: const Size(1024, 640),
+            engine: engine,
+            type: type,
+            name: name,
+            outcome: outcome,
+          );
 
-        expect(tester.takeException(), isNull);
-        expect(find.byType(PageViewerScreen), findsOneWidget);
-      });
+          expect(tester.takeException(), isNull);
+          expect(find.byType(PageViewerScreen), findsOneWidget);
+        });
+      }
     }
   });
 }

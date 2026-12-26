@@ -429,20 +429,23 @@ void main() {
       );
     });
 
-    for (final (state, outcome) in [
-      ('', null),
-      ('AndItFailed', FakeDocumentGateway.missing),
-    ]) {
-      testWidgets('GivenTheMinimumWindowWithTextAtOneAndAHalfTimesItsSize'
-          '_WhenTheDocumentViewerIsOpen${state}_ThenNothingOverflows', (
-        tester,
-      ) async {
-        scaleTheText(tester, 1.5);
-        await open(tester, size: const Size(1024, 640), outcome: outcome);
+    // The plan's global constraint: every bar at 1.5× and at 2×.
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (state, outcome) in [
+        ('', null),
+        ('AndItFailed', FakeDocumentGateway.missing),
+      ]) {
+        testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+            '_WhenTheDocumentViewerIsOpen${state}_ThenNothingOverflows', (
+          tester,
+        ) async {
+          scaleTheText(tester, scale);
+          await open(tester, size: const Size(1024, 640), outcome: outcome);
 
-        expect(tester.takeException(), isNull);
-        expect(find.byType(DocumentViewerScreen), findsOneWidget);
-      });
+          expect(tester.takeException(), isNull);
+          expect(find.byType(DocumentViewerScreen), findsOneWidget);
+        });
+      }
     }
   });
 }

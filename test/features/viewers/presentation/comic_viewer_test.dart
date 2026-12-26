@@ -531,28 +531,32 @@ void main() {
       );
     });
 
-    for (final (state, comics) in [
-      ('WithAPageSkipped', () => FakeComicGateway()..undecodable.add(2)),
-      (
-        'AndItFailed',
-        () => FakeComicGateway()..archiveFailure = ViewerFailure.missingOnDisk,
-      ),
-    ]) {
-      testWidgets('GivenTheMinimumWindowWithTextAtOneAndAHalfTimesItsSize'
-          '_WhenTheComicViewerIsOpen${state}_ThenNothingOverflows', (
-        tester,
-      ) async {
-        scaleTheText(tester, 1.5);
-        final gateway = comics();
-        await open(tester, size: const Size(1024, 640), comics: gateway);
-        if (gateway.archiveFailure == null) {
-          await tester.tap(find.byIcon(Icons.chevron_right));
-          await tester.pumpAndSettle();
-        }
+    // The plan's global constraint: every bar at 1.5× and at 2×.
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (state, comics) in [
+        ('WithAPageSkipped', () => FakeComicGateway()..undecodable.add(2)),
+        (
+          'AndItFailed',
+          () =>
+              FakeComicGateway()..archiveFailure = ViewerFailure.missingOnDisk,
+        ),
+      ]) {
+        testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+            '_WhenTheComicViewerIsOpen${state}_ThenNothingOverflows', (
+          tester,
+        ) async {
+          scaleTheText(tester, scale);
+          final gateway = comics();
+          await open(tester, size: const Size(1024, 640), comics: gateway);
+          if (gateway.archiveFailure == null) {
+            await tester.tap(find.byIcon(Icons.chevron_right));
+            await tester.pumpAndSettle();
+          }
 
-        expect(tester.takeException(), isNull);
-        expect(find.byType(ComicViewerScreen), findsOneWidget);
-      });
+          expect(tester.takeException(), isNull);
+          expect(find.byType(ComicViewerScreen), findsOneWidget);
+        });
+      }
     }
   });
 }
