@@ -3,17 +3,25 @@ import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/failures/core_status.dart';
 import 'package:alexandria_ui/core/failures/failure.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/theme/breakpoints.dart';
+import 'package:alexandria_ui/features/catalog/presentation/file_tiles.dart';
 import 'package:alexandria_ui/features/organization/domain/bookmark.dart';
 import 'package:alexandria_ui/features/organization/domain/bookmark_gateway.dart';
 import 'package:alexandria_ui/features/organization/presentation/bookmarks_view.dart';
 import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
+import 'package:alexandria_ui/features/shell/presentation/async_state_view.dart';
+import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
+import 'package:alexandria_ui/features/shell/presentation/shell_empty_view.dart';
+import 'package:alexandria_ui/features/shell/presentation/shell_menu_bar.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/busy_shell.dart';
 import '../../../support/fake_bookmarks.dart';
 import '../../../support/keyboard.dart';
 import '../../../support/shell_harness.dart';
@@ -368,6 +376,317 @@ void main() {
         expect(copied, 'https://example.com/article');
       },
     );
+  });
+
+  group('drawn from Bifrost', () {
+    /// Bookmarks with titles and addresses from short to long.
+    List<Bookmark> mixed(int count) => [
+      for (var i = 0; i < count; i++)
+        Bookmark(
+          uuid: 'bm-$i',
+          title: i.isEven
+              ? 'Bookmark ${i.toString().padLeft(2, '0')}'
+              : 'A bookmark whose title is long enough to be cut at the end '
+                    'of its row, number ${i.toString().padLeft(2, '0')}',
+          url: i.isEven
+              ? 'https://example.org/$i'
+              : 'https://example.org/a-very-long-address/that/goes/on/and/on/'
+                    'past/the/edge/of/any/row/$i',
+        ),
+    ];
+
+    /// Opens the bookmarks area in a window of [size], text at [scale].
+    Future<ProviderContainer> open(
+      WidgetTester tester, {
+      List<Bookmark> bookmarks = const [article],
+      Size size = const Size(1440, 1000),
+      double scale = 1,
+      List<BookmarkWrite> writeOutcomes = const [],
+      List<Override> extraOverrides = const [],
+    }) async {
+      if (scale != 1) {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      }
+      final container = await tester.pumpShell(
+        surfaceSize: size,
+        extraOverrides: <Override>[
+          bookmarkGatewayProvider.overrideWithValue(
+            FakeBookmarkGateway(bookmarks: bookmarks)
+              ..writeOutcomes.addAll(writeOutcomes),
+          ),
+          browserLauncherProvider.overrideWithValue(
+            FakeBrowserLauncher(opens: true),
+          ),
+          ...extraOverrides,
+        ],
+      );
+      await tester.goTo(const BookmarksDestination());
+
+      return container;
+    }
+
+    Finder inBookmarks(Finder finder) =>
+        find.descendant(of: find.byType(BookmarksView), matching: finder);
+
+    Finder pagePanel() => find
+        .ancestor(
+          of: find.byType(ShellContentArea),
+          matching: find.byType(BifrostPanel),
+        )
+        .first;
+
+    for (final scale in [1.0, 1.5, 2.0]) {
+      testWidgets(
+        'GivenBookmarksWithLongAndShortTitles_WhenListed_ThenEveryRowHasOneHeight'
+        ' (text at ${scale}x)',
+        (tester) async {
+          await open(
+            tester,
+            bookmarks: mixed(2),
+            size: Breakpoint.minimumWindowSize,
+            scale: scale,
+          );
+
+          final rows = inBookmarks(find.byType(ListTile));
+          expect(rows, findsNWidgets(2));
+          final heights = {
+            for (var i = 0; i < 2; i++) tester.getSize(rows.at(i)).height,
+          };
+          expect(heights, hasLength(1));
+          final row = heights.single;
+          expect(row, greaterThanOrEqualTo(BifrostSizes.row));
+          expect(
+            row,
+            FileRow.heightIn(tester.element(rows.first), detailed: false),
+            reason: "a bookmark's row is as high as a file's",
+          );
+          if (scale > 1) expect(row, greaterThan(BifrostSizes.row));
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets('GivenNoBookmarks_WhenDrawn_ThenItIsTheOneSentenceEmptyView', (
+      tester,
+    ) async {
+      await open(tester, bookmarks: const []);
+
+      final view = inBookmarks(find.byType(ShellEmptyView));
+      expect(view, findsOneWidget);
+      final drawn = tester.widget<ShellEmptyView>(view);
+      expect(drawn.message, messages(tester).bookmarksNone);
+      expect(drawn.icon, isNull, reason: 'it has none today');
+      expect(drawn.action, isNull);
+      expect(
+        find.ancestor(of: view, matching: find.byType(ShellStateScroll)),
+        findsOneWidget,
+      );
+      expect(find.byType(BifrostEmptyState), findsNothing);
+    });
+
+    testWidgets(
+      'GivenNoBrowser_WhenABookmarkIsOpened_ThenTheToastCarriesTheCopyAction',
+      (tester) async {
+        await openBookmarks(tester, browserOpens: false);
+        final l10n = messages(tester);
+
+        await tester.tap(find.text('An article'));
+        await tester.pumpAndSettle();
+
+        final toast = find.byType(SnackBar);
+        expect(toast, findsOneWidget);
+        expect(
+          find.descendant(
+            of: toast,
+            matching: find.text(l10n.bookmarkNoBrowser),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: toast,
+            matching: find.widgetWithText(SnackBarAction, l10n.bookmarkCopyUrl),
+          ),
+          findsOneWidget,
+        );
+        final drawn = find
+            .descendant(of: toast, matching: find.byType(Material))
+            .first;
+        expect(
+          tester.getSize(drawn).width,
+          lessThanOrEqualTo(BifrostSizes.dialogMax),
+          reason: "Bifrost's toast, not a bar across the window",
+        );
+      },
+    );
+
+    testWidgets(
+      'GivenTheForm_WhenOpened_ThenItsTwoFieldsAndActionsAreOnACard',
+      (tester) async {
+        await open(tester);
+        await openForm(tester);
+        final l10n = messages(tester);
+
+        final card = inBookmarks(find.byType(Card));
+        expect(card, findsOneWidget);
+        for (final part in [
+          find.widgetWithText(TextField, l10n.bookmarkTitleLabel),
+          find.widgetWithText(TextField, l10n.bookmarkUrlLabel),
+          find.widgetWithText(TextButton, l10n.cancel),
+          find.widgetWithText(FilledButton, l10n.bookmarkCreate),
+        ]) {
+          expect(find.descendant(of: card, matching: part), findsOneWidget);
+        }
+      },
+    );
+
+    testWidgets(
+      'GivenTheCoreRefuses_WhenItAnswers_ThenItsReasonIsAFailuresLineOnTheCard',
+      (tester) async {
+        await open(
+          tester,
+          bookmarks: const [],
+          writeOutcomes: const [
+            BookmarkWrite.failed(
+              failure: Failure.invalidInput(
+                family: CoreStatusFamily.bookmark,
+                code: BOOKMARK_ERR_INVALID_INPUT,
+              ),
+            ),
+          ],
+        );
+        await openForm(tester);
+        await fill(
+          tester,
+          title: 'Solaris',
+          url: 'https://example.com/solaris',
+        );
+        await submit(tester, messages(tester).bookmarkCreate);
+
+        final line = find.descendant(
+          of: inBookmarks(find.byType(Card)),
+          matching: find.byType(IconBesideText),
+        );
+        expect(line, findsOneWidget);
+        final drawn = tester.widget<IconBesideText>(line);
+        expect(drawn.icon, Icons.error_outline);
+        expect(drawn.colour, isNull, reason: "a failure's line");
+      },
+    );
+
+    for (final (tier, size) in [
+      ('Icons', Breakpoint.minimumWindowSize),
+      ('Labels', const Size(1280, 800)),
+      ('Wide', const Size(1700, 1000)),
+    ]) {
+      testWidgets(
+        'GivenThe${tier}Tier_WhenBookmarksAreDrawn_ThenTheirFirstLineStartsWhereTheBarsTitleDoes',
+        (tester) async {
+          await open(tester, size: size);
+          final l10n = messages(tester);
+          final title = tester.getTopLeft(
+            find.descendant(
+              of: find.byType(ShellMenuBar),
+              matching: find.text(l10n.destinationBookmarks),
+            ),
+          );
+
+          expect(
+            tester
+                .getTopLeft(
+                  inBookmarks(
+                    find.widgetWithText(FilledButton, l10n.bookmarkAdd),
+                  ),
+                )
+                .dx,
+            title.dx,
+          );
+          await openForm(tester);
+          expect(
+            tester.getTopLeft(inBookmarks(find.byType(Card))).dx,
+            title.dx,
+          );
+        },
+      );
+    }
+
+    testWidgets(
+      'GivenBookmarksScrolledToTheirEnd_WhenDrawn_ThenTheLastRowEnds24PixelsAboveThePanelsEdge',
+      (tester) async {
+        await open(
+          tester,
+          bookmarks: mixed(20),
+          size: Breakpoint.minimumWindowSize,
+        );
+
+        final list = tester.state<ScrollableState>(
+          inBookmarks(find.byType(Scrollable)).last,
+        );
+        expect(list.position.maxScrollExtent, greaterThan(0));
+        list.position.jumpTo(list.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+
+        final last = find
+            .ancestor(
+              of: inBookmarks(find.textContaining('number 19')),
+              matching: find.byType(ListTile),
+            )
+            .first;
+        expect(
+          tester.getRect(pagePanel()).bottom - tester.getRect(last).bottom,
+          BifrostSpace.s24,
+        );
+      },
+    );
+
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (state, bookmarks, form, busy) in [
+        ('Listed', mixed(20), false, false),
+        ('None', const <Bookmark>[], false, false),
+        ('ListedWithTheFormOpen', mixed(20), true, false),
+        ('ListedWithTheFormOpenAndTheFooterFull', mixed(20), true, true),
+      ]) {
+        testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+            '_WhenBookmarks${state}AreDrawn_ThenNothingOverflows', (
+          tester,
+        ) async {
+          final container = await open(
+            tester,
+            bookmarks: bookmarks,
+            size: Breakpoint.minimumWindowSize,
+            scale: scale,
+            extraOverrides: busy ? busyShellOverrides() : const [],
+          );
+          if (busy) {
+            await tester.playATrack(container);
+            await tester.startARun(container);
+          }
+          if (form) await openForm(tester);
+
+          expect(tester.takeException(), isNull);
+          if (form) {
+            // What does not fit is reached by scrolling: the form's
+            // actions, and the list's first row under it.
+            final create = inBookmarks(
+              find.widgetWithText(
+                FilledButton,
+                messages(tester).bookmarkCreate,
+              ),
+            );
+            await tester.ensureVisible(create);
+            await tester.pumpAndSettle();
+            expect(
+              tester.getRect(create).bottom,
+              lessThanOrEqualTo(tester.getRect(pagePanel()).bottom),
+            );
+            expect(inBookmarks(find.byType(ListTile)), findsWidgets);
+            expect(tester.takeException(), isNull);
+          }
+          if (busy) container.dispose();
+        });
+      }
+    }
   });
 
   group('themes and languages', () {

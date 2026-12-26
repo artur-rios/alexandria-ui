@@ -8,8 +8,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
+import '../../catalog/presentation/file_tiles.dart';
 import '../../lifecycle/presentation/delete_record_button.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/icon_beside_text.dart';
+import '../../shell/presentation/shell_empty_view.dart';
 import '../domain/bookmark.dart';
 
 /// The bookmarks area of the shell (UC-28, FR-OG-08 … FR-OG-12).
@@ -22,12 +25,25 @@ class BookmarksView extends ConsumerWidget {
   /// Creates the view.
   const BookmarksView({super.key});
 
+  /// The most of the page the part above the list takes: the Add button,
+  /// the form when it is open, the filter and the deletion notice.
+  ///
+  /// With the form open in the minimum window, under a full footer or with
+  /// large text, that part is taller than the page: it scrolls within this
+  /// share, and the list keeps the rest. Three quarters is what leaves the
+  /// form whole at the minimum window with nothing playing.
+  static const double _headShare = 3 / 4;
+
+  /// The widest the collection filter is drawn: a choice of a name, not a
+  /// field to type in.
+  static const double _filterMaxWidth = 320;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final bookmarks = ref.watch(bookmarksControllerProvider);
 
-    return Column(
+    final head = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Align(
@@ -51,7 +67,7 @@ class BookmarksView extends ConsumerWidget {
         // Main flow step 1: the listing opens on everything, and narrows to
         // one collection when the owner asks.
         ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 320),
+          constraints: const BoxConstraints(maxWidth: _filterMaxWidth),
           child: _CollectionSelector(
             value: ref.watch(bookmarkCollectionFilterProvider),
             onChanged: ref
@@ -63,26 +79,43 @@ class BookmarksView extends ConsumerWidget {
         ),
         const SizedBox(height: BifrostSpace.s16),
         const DeletionNoticeBar(),
+      ],
+    );
 
-        Expanded(
-          child: AsyncStateView(
-            value: bookmarks,
-            onRetry: ref.read(bookmarksControllerProvider.notifier).reload,
-            isEmpty: (bookmarks) => bookmarks.isEmpty,
-            emptyBuilder: (context) => Center(child: Text(l10n.bookmarksNone)),
-            builder: (context, bookmarks) => ListView.builder(
-              itemCount: bookmarks.length,
-              itemBuilder: (context, index) =>
-                  _BookmarkTile(bookmark: bookmarks[index]),
+    return LayoutBuilder(
+      builder: (context, room) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: room.maxHeight * _headShare),
+            // Never the page's primary scroll: the list under it is.
+            child: SingleChildScrollView(primary: false, child: head),
+          ),
+          Expanded(
+            child: AsyncStateView(
+              value: bookmarks,
+              onRetry: ref.read(bookmarksControllerProvider.notifier).reload,
+              isEmpty: (bookmarks) => bookmarks.isEmpty,
+              // One sentence with no title: the shell's one-sentence view.
+              emptyBuilder: (context) => ShellStateScroll(
+                child: ShellEmptyView(message: l10n.bookmarksNone),
+              ),
+              builder: (context, bookmarks) => ListView.builder(
+                // The last row ends clear of the panel's rounded edge, which
+                // the list otherwise runs to.
+                padding: const EdgeInsets.only(bottom: BifrostSpace.s24),
+                itemCount: bookmarks.length,
+                itemBuilder: (context, index) =>
+                    _BookmarkTile(bookmark: bookmarks[index]),
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-/// One bookmark, with what can be done to it.
 /// Which bookmark collection something belongs to, or none (UC-28).
 ///
 /// Used for filing one and for filtering the listing: the same question, asked
@@ -134,6 +167,11 @@ class _CollectionSelector extends ConsumerWidget {
   }
 }
 
+/// One bookmark, with what can be done to it.
+///
+/// Drawn as a file's row is in a library, and as high: its title over its
+/// address in the small line, each cut with an ellipsis, so every row of the
+/// list is one height whatever the bookmark says (`FileRow.heightIn`).
 class _BookmarkTile extends ConsumerWidget {
   const _BookmarkTile({required this.bookmark});
 
@@ -144,9 +182,25 @@ class _BookmarkTile extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
 
     return ListTile(
+      minTileHeight: FileRow.heightIn(context, detailed: false),
+      minVerticalPadding: BifrostSpace.s8,
       leading: const Icon(Icons.bookmark_outline),
-      title: Text(bookmark.title),
-      subtitle: Text(bookmark.url, overflow: TextOverflow.ellipsis),
+      // The address is drawn under the title in the title's place rather
+      // than as the tile's subtitle: a tile with a subtitle sizes itself by
+      // Material's two-line rules, and the list keeps one height.
+      title: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(bookmark.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(
+            bookmark.url,
+            style: ListTileTheme.of(context).subtitleTextStyle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
       // Step 6: opening it is the ordinary thing to do with a bookmark, so it
       // is the tile's own tap rather than an action beside it.
       onTap: () => unawaited(_open(context, ref, bookmark)),
@@ -177,19 +231,20 @@ class _BookmarkTile extends ConsumerWidget {
     Bookmark bookmark,
   ) async {
     final l10n = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    // The root navigator's context, taken before the wait: it outlives this
+    // row, which a reload of the list may have rebuilt or taken away by the
+    // time the answer arrives, and it reaches the shell's messenger.
+    final host = Navigator.of(context, rootNavigator: true).context;
 
     if (await ref.read(browserLauncherProvider).open(bookmark.url)) return;
+    if (!host.mounted) return;
 
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(l10n.bookmarkNoBrowser),
-        action: SnackBarAction(
-          label: l10n.bookmarkCopyUrl,
-          onPressed: () =>
-              unawaited(Clipboard.setData(ClipboardData(text: bookmark.url))),
-        ),
-      ),
+    BifrostToast.show(
+      host,
+      l10n.bookmarkNoBrowser,
+      actionLabel: l10n.bookmarkCopyUrl,
+      onAction: () =>
+          unawaited(Clipboard.setData(ClipboardData(text: bookmark.url))),
     );
   }
 }
@@ -281,11 +336,10 @@ class _BookmarkFormState extends ConsumerState<_BookmarkForm> {
             // still in front of them.
             if (state.rejection case final rejection?) ...[
               const SizedBox(height: BifrostSpace.s8),
-              Text(
+              IconBesideText.error(
                 rejection.localizedMessage(l10n),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
+                style: theme.textTheme.bodySmall,
+                iconSize: BifrostSpace.s16,
               ),
             ],
 
