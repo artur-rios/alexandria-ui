@@ -24,8 +24,10 @@ void main() {
     WidgetTester tester, {
     Map<FileType, CatalogListing>? listings,
     FileType type = FileType.video,
+    Size surfaceSize = const Size(1280, 800),
   }) async {
     final container = await tester.pumpShell(
+      surfaceSize: surfaceSize,
       extraOverrides: <Override>[
         catalogGatewayProvider.overrideWithValue(
           FakeCatalogGateway(listings: listings),
@@ -238,34 +240,51 @@ void main() {
       );
     }
 
+    // In the smallest window each list is drawn in: the list at the
+    // minimum, the detailed list at the narrowest that is not substituted
+    // (its listing needs 900 pixels).
     for (final (name, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
-      testWidgets(
-        'GivenTextAt${name}ItsSize_WhenEitherListIsDrawn_ThenItsRowsGrowAndKeepOneHeight',
-        (tester) async {
-          tester.platformDispatcher.textScaleFactorTestValue = scale;
-          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-          final container = await openListing(
-            tester,
-            listings: mixed(),
-            type: FileType.audio,
-          );
-
-          for (final layout in [ViewLayout.list, ViewLayout.detailedList]) {
+      for (final (layout, size) in [
+        (ViewLayout.list, const Size(1024, 640)),
+        (ViewLayout.detailedList, const Size(1028, 640)),
+      ]) {
+        testWidgets(
+          'GivenTextAt${name}ItsSize_WhenEitherListIsDrawnInItsSmallestWindow'
+          '_ThenItsRowsGrowAndKeepOneHeight (${layout.name})',
+          (tester) async {
+            tester.platformDispatcher.textScaleFactorTestValue = scale;
+            addTearDown(
+              tester.platformDispatcher.clearTextScaleFactorTestValue,
+            );
+            final container = await openListing(
+              tester,
+              listings: mixed(),
+              type: FileType.audio,
+              surfaceSize: size,
+            );
             await container
                 .read(libraryViewPreferencesProvider.notifier)
                 .chooseLayout(layout);
             await tester.pumpAndSettle();
+            final l10n = AppLocalizations.of(
+              tester.element(find.byType(ShellScreen)),
+            );
+            expect(
+              find.text(l10n.layoutSubstituted),
+              findsNothing,
+              reason: 'the layout under test is the one drawn',
+            );
 
             final heights = {
               for (final row in find.byType(FileRow).evaluate())
                 (row.renderObject! as RenderBox).size.height,
             };
-            expect(heights, hasLength(1), reason: '$layout');
+            expect(heights, hasLength(1));
             expect(heights.single, greaterThan(FileRow.listHeight));
-            expect(tester.takeException(), isNull, reason: '$layout');
-          }
-        },
-      );
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
     }
 
     for (final layout in [ViewLayout.list, ViewLayout.grid]) {

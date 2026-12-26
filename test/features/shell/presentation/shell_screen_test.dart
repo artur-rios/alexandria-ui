@@ -403,16 +403,15 @@ void main() {
           of: find.byType(PlayerBar),
           matching: find.byType(Slider),
         );
-        final title = tester
-            .widgetList<Text>(
-              find.descendant(
-                of: find.byType(PlayerBar),
-                matching: find.byType(Text),
-              ),
-            )
-            .first
-            .data;
-        expect(title, isNotEmpty);
+        // The track busy_shell plays has no tags: its title is its name.
+        const title = '01 - Maré Alta.flac';
+        expect(
+          find.descendant(
+            of: find.byType(PlayerBar),
+            matching: find.text(title),
+          ),
+          findsOneWidget,
+        );
         expect(tester.widget<Slider>(seek).value, 83000);
 
         for (final size in const [
@@ -445,7 +444,7 @@ void main() {
           expect(
             find.descendant(
               of: find.byType(PlayerBar),
-              matching: find.text(title!),
+              matching: find.text(title),
             ),
             findsOneWidget,
             reason: 'the song\'s title at $at',

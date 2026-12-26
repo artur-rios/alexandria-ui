@@ -1233,10 +1233,14 @@ void main() {
             expect(rect.left, greaterThanOrEqualTo(view.left));
             expect(rect.right, lessThanOrEqualTo(view.right));
           }
-          // The listing keeps room of its own under them.
+          // The listing keeps room of its own under them: at least one
+          // whole row, at this size of text.
+          final listing = inView(find.byType(Scrollable)).last;
           expect(
-            tester.getSize(inView(find.byType(Scrollable)).last).height,
-            greaterThan(0),
+            tester.getSize(listing).height,
+            greaterThanOrEqualTo(
+              FileRow.heightIn(tester.element(listing), detailed: false),
+            ),
           );
 
           if (busy) opened.container.dispose();
@@ -1246,15 +1250,33 @@ void main() {
   });
 
   group('the listing, drawn from Bifrost', () {
-    for (final (name, layout) in [
-      ('List', ViewLayout.list),
-      ('DetailedList', ViewLayout.detailedList),
+    // At twice the size of text the rows grow past Bifrost's height, in the
+    // smallest window each list is drawn in (the detailed list's listing
+    // needs 900 pixels): a folder's row grows with them.
+    for (final (name, layout, scale, size) in [
+      ('List', ViewLayout.list, 1.0, const Size(1440, 1000)),
+      ('DetailedList', ViewLayout.detailedList, 1.0, const Size(1440, 1000)),
+      (
+        'ListWithTextAtTwiceItsSize',
+        ViewLayout.list,
+        2.0,
+        const Size(1024, 640),
+      ),
+      (
+        'DetailedListWithTextAtTwiceItsSize',
+        ViewLayout.detailedList,
+        2.0,
+        const Size(1028, 640),
+      ),
     ]) {
       testWidgets(
         'GivenFoldersAboveFiles_WhenDrawnIn${name}_ThenAFolderRowIsAsHighAsAFileRow',
         (tester) async {
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
           await open(
             tester,
+            surfaceSize: size,
             settings: InMemorySettingsStore(
               rechecksAtStartup: false,
               values: {
@@ -1294,9 +1316,18 @@ void main() {
               )
               .height;
 
+          expect(
+            find.text(messages(tester).layoutSubstituted),
+            findsNothing,
+            reason: 'the layout under test is the one drawn',
+          );
           expect(rowHeight('Art'), rowHeight('Syllabus.epub'));
           expect(rowHeight('Art'), rowHeight('First'));
           expect(rowHeight('Art'), greaterThanOrEqualTo(BifrostSizes.row));
+          if (scale > 1) {
+            expect(rowHeight('Art'), greaterThan(BifrostSizes.row));
+          }
+          expect(tester.takeException(), isNull);
         },
       );
     }
