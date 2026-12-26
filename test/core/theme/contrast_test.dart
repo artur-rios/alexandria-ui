@@ -107,6 +107,32 @@ final List<_Pair> _pairs = [
     minimum: _icon,
   ),
   (
+    name: 'accent on errorContainer',
+    where:
+        "the label of an answer on the editor's warning and failure banners: "
+        'Cancel (leaving), Reload (changed on disk), Dismiss (record gone, '
+        'a write the disk refused)',
+    foreground: (theme) => _bifrost(theme).accent,
+    background: (theme) => theme.colorScheme.errorContainer,
+    minimum: _text,
+  ),
+  (
+    name: 'accent fill on errorContainer',
+    where:
+        "the fill of the editor's filled answers on its warning banners: "
+        'Save and close (leaving), Overwrite (changed on disk)',
+    foreground: (theme) => _bifrost(theme).accent,
+    background: (theme) => theme.colorScheme.errorContainer,
+    minimum: _icon,
+  ),
+  (
+    name: 'accent on secondaryContainer',
+    where: "the label of Dismiss on the editor's nothing-to-save banner",
+    foreground: (theme) => _bifrost(theme).accent,
+    background: (theme) => theme.colorScheme.secondaryContainer,
+    minimum: _text,
+  ),
+  (
     name: 'onError on error',
     where: 'the label of a destructive filled button (button_looks.dart)',
     foreground: (theme) => _bifrost(theme).onError,
