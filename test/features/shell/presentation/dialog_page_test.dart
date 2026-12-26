@@ -170,19 +170,22 @@ void main() {
   }
 
   for (final size in [const Size(1024, 640), const Size(1440, 900)]) {
-    testWidgets('GivenAWindowOf${size.width.round()}_WhenDrawn'
-        '_ThenTheBodyIsInsetAtItsSidesAndTopAndRunsToTheWindowsBottomEdge', (
-      tester,
-    ) async {
-      await pump(tester, size: size);
+    testWidgets(
+      'GivenAWindowOf${size.width.round()}_WhenDrawn'
+      '_ThenTheBodyIsInsetAtItsSidesSetJustUnderTheBarAndRunsToTheWindowsBottomEdge',
+      (tester) async {
+        await pump(tester, size: size);
 
-      const inset = BifrostSizes.pageInsetExpanded;
-      final body = tester.getRect(find.byKey(bodyKey));
-      expect(body.left, inset);
-      expect(body.right, size.width - inset);
-      expect(body.top, tester.getRect(bar()).bottom + inset);
-      expect(body.bottom, size.height);
-    });
+        // The page inset is a horizontal padding: under the bar, which carries
+        // the air above the content, the body starts as the shell's page does.
+        const inset = BifrostSizes.pageInsetExpanded;
+        final body = tester.getRect(find.byKey(bodyKey));
+        expect(body.left, inset);
+        expect(body.right, size.width - inset);
+        expect(body.top, tester.getRect(bar()).bottom + BifrostSpace.s8);
+        expect(body.bottom, size.height);
+      },
+    );
   }
 
   testWidgets('GivenNoInset_WhenDrawn_ThenTheBodyFillsThePageUnderTheBar', (

@@ -13,10 +13,12 @@ import 'package:material_ui/material_ui.dart';
 /// the editor), where height is what is scarce, asks for [compactBar]:
 /// Material's toolbar height and the theme's ordinary title style.
 ///
-/// The [body] is padded by the page inset at its start, its end and its top,
-/// and runs to the window's bottom edge: a list in it keeps a last gap of its
-/// own, inside its scroll view, so that its final row scrolls clear of the
-/// edge. A viewer that fills the page passes `inset: false`.
+/// The [body] is padded by the page inset at its start and its end (Bifrost's
+/// page inset is a horizontal padding), sits `BifrostSpace.s8` under the bar
+/// as the shell's page does (the display bar carries the air above the
+/// content), and runs to the window's bottom edge: a list in it keeps a last
+/// gap of its own, inside its scroll view, so that its final row scrolls
+/// clear of the edge. A viewer that fills the page passes `inset: false`.
 ///
 /// The page and not the route: each screen keeps its `showDialog` and its
 /// `Dialog.fullscreen`, so its ways out (Escape, the close button) and what
@@ -46,7 +48,8 @@ class DialogPage extends StatelessWidget {
   /// ordinary title style, rather than the page bar's display form.
   final bool compactBar;
 
-  /// Whether the body is padded by the page inset at its sides and its top.
+  /// Whether the body is padded: by the page inset at its sides, and by
+  /// `BifrostSpace.s8` under the bar.
   final bool inset;
 
   /// The page's content.
@@ -76,7 +79,12 @@ class DialogPage extends StatelessWidget {
           ? Padding(
               // No padding at the bottom: a list runs to the window's edge
               // and keeps its own last gap.
-              padding: EdgeInsets.fromLTRB(pageInset, pageInset, pageInset, 0),
+              padding: EdgeInsets.fromLTRB(
+                pageInset,
+                BifrostSpace.s8,
+                pageInset,
+                0,
+              ),
               child: body,
             )
           : body,
