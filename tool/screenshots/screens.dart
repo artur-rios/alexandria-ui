@@ -27,6 +27,7 @@ import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/catalog/domain/music_metadata.dart';
+import 'package:alexandria_ui/features/catalog/domain/video_metadata.dart';
 import 'package:alexandria_ui/features/catalog/domain/view_layout.dart';
 import 'package:alexandria_ui/features/catalog/presentation/catalog_search_view.dart';
 import 'package:alexandria_ui/features/catalog/presentation/file_tiles.dart';
@@ -46,6 +47,7 @@ import 'package:alexandria_ui/features/playback/domain/playback_position_store.d
 import 'package:alexandria_ui/features/playback/presentation/player_bar.dart';
 import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
 import 'package:alexandria_ui/features/shell/presentation/background_activity_strip.dart';
+import 'package:alexandria_ui/features/shell/presentation/confirmation_dialog.dart';
 import 'package:alexandria_ui/features/shell/presentation/library_menu.dart';
 import 'package:alexandria_ui/features/shell/presentation/settings_menu.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_menu_bar.dart';
@@ -966,13 +968,14 @@ Future<World> _inMedia(
 Future<World> _detailsOf(
   WidgetTester tester,
   ThemeMode mode,
-  CatalogFile file,
-) async {
-  final world = await _inMedia(tester, mode);
+  CatalogFile file, {
+  World? world,
+}) async {
+  final opened = await _inMedia(tester, mode, world: world);
   await _reveal(tester, find.text(displayName(file)));
   await openDetailsOf(tester, displayName(file));
   await _settle(tester);
-  return world;
+  return opened;
 }
 
 /// Scrolls the listing until [target] is built and in view: the listing
@@ -1286,6 +1289,28 @@ final List<Screen> screens = <Screen>[
     expects: [_en.detailsMissingHint],
   ),
   Screen(
+    'details-deleted',
+    // The book deleted from its own details, as the owner deletes it: the
+    // details read the record again and say that it is deleted, with
+    // Restore.
+    open: (tester, mode) async {
+      final world = await _detailsOf(tester, mode, _book);
+      await _tap(tester, find.text(_en.deleteFile).last);
+      world.catalog.details[_book.uuid] = FileDetailsOutcome.read(
+        details: _details(_book).copyWith(isDeleted: true),
+      );
+      await _tap(
+        tester,
+        find.descendant(
+          of: find.byType(ConfirmationDialog),
+          matching: find.widgetWithText(FilledButton, _en.deleteFile),
+        ),
+      );
+      return world;
+    },
+    expects: [_en.detailsStateDeleted, _en.restoreRecord],
+  ),
+  Screen(
     'rename-file',
     open: (tester, mode) async {
       final world = await _detailsOf(tester, mode, _list);
@@ -1311,6 +1336,29 @@ final List<Screen> screens = <Screen>[
       return world;
     },
     expects: [_en.videoMetadataTitle, _en.videoMetadataMovie],
+  ),
+  Screen(
+    'video-marking',
+    // The series being followed in the watchlist marked as a movie, then
+    // saved: the form asks before the per-episode progress is replaced.
+    open: (tester, mode) async {
+      final world = World(mode);
+      world.catalog.details[_longVideo.uuid] = FileDetailsOutcome.read(
+        details: _details(
+          _longVideo,
+        ).copyWith(metadata: {'mediaKind': MediaKind.series.wireName}),
+      );
+      await _detailsOf(tester, mode, _longVideo, world: world);
+      await _tap(tester, find.text(_en.detailsEditMetadata));
+      await _tap(tester, find.text(_en.videoMetadataMovie));
+      await _tap(tester, find.text(_en.videoMetadataSave).last);
+      return world;
+    },
+    expects: [
+      _en.videoMetadataMarkingWarning,
+      _en.videoMetadataMarkingCancel,
+      _en.videoMetadataMarkingConfirm,
+    ],
   ),
   Screen(
     'library-name',
@@ -1473,6 +1521,18 @@ final List<Screen> screens = <Screen>[
     'comic',
     open: (tester, mode) => _opened(tester, mode, _comic),
     expects: [_en.comicPageOf(1, 24)],
+  ),
+  Screen(
+    'comic-skipped',
+    // A page that does not decode, met by turning to it: the viewer skips to
+    // the next page and says which it could not read, above the page bar.
+    open: (tester, mode) async {
+      final world = World(mode)..comics.undecodable.add(2);
+      await _opened(tester, mode, _comic, world: world);
+      await _tap(tester, find.byTooltip(_en.comicNextPage));
+      return world;
+    },
+    expects: [_en.comicPagesSkipped('2'), _en.comicPageOf(3, 24)],
   ),
   Screen(
     'comic-failed',
