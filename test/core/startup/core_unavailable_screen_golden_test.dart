@@ -24,6 +24,12 @@ void main() {
     testWidgets(
       'GivenThe${name}Theme_WhenTheCoreIsUnavailable_ThenItMatchesItsGolden',
       (tester) async {
+        // A startup that failed never read the stored theme, so the
+        // platform's brightness is what it is drawn in: set to the theme
+        // asked for, so that the dark golden shows the dark look.
+        tester.platformDispatcher.platformBrightnessTestValue =
+            mode == ThemeMode.dark ? Brightness.dark : Brightness.light;
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
         await tester.pumpFailedStartup(themeMode: mode, surfaceSize: surface);
 
         await expectLater(
