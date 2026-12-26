@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
+import '../../../core/theme/breakpoints.dart';
 import '../../catalog/domain/catalog_search.dart';
 import '../../catalog/presentation/catalog_search_view.dart';
 import '../../catalog/presentation/home_dashboard.dart';
@@ -12,17 +13,19 @@ import '../../playback/presentation/player_bar.dart';
 import '../../organization/presentation/bookmarks_view.dart';
 import '../domain/shell_destination.dart';
 import 'background_activity_strip.dart';
+import 'brand.dart';
 import 'shell_menu_bar.dart';
 import 'shell_navigation_panel.dart';
 
 /// The application shell (UC-38, FR-UX-01, FR-UX-02).
 ///
-/// Three regions and nothing else: the menu bar across the top, the
-/// navigation panel down the left, and the content area beside it, with the
-/// indexing strip below them while a scan runs. Everything the owner does
-/// happens inside the content area, which is why this widget stays this
-/// small — it is a frame, and a frame that grew feature logic would be the
-/// thing every later use case has to edit.
+/// Bifrost's shell around the app's own left menu: on the window's ground,
+/// the menu in a floating panel with the brand at its head, the page in a
+/// panel beside it headed by the menu bar, and the music playing above the
+/// indexing strip in a panel across both under them. Everything the owner
+/// does happens inside the page, which is why this widget stays this small
+/// — it is a frame, and a frame that grew feature logic would be the thing
+/// every later use case has to edit.
 class ShellScreen extends ConsumerWidget {
   /// Creates the shell.
   const ShellScreen({super.key});
@@ -30,33 +33,31 @@ class ShellScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final destination = ref.watch(shellControllerProvider);
+    final width = MediaQuery.sizeOf(context).width;
 
-    return Scaffold(
-      body: Column(
+    return BifrostScaffold.withNavigation(
+      // Bifrost's classes with a floor (Decision 15): the window is never
+      // narrower than the minimum, so never compact or medium.
+      windowClass: Breakpoint.windowClassOf(width),
+      navigation: ShellNavigationPanel(
+        selected: destination,
+        onSelected: ref.read(shellControllerProvider.notifier).go,
+      ),
+      navigationWidth: ShellNavigationPanel.widthFor(Breakpoint.of(width)),
+      brand: const AlexandriaBrand(),
+      body: ShellContentArea(destination: destination),
+      // Always there, so that the strip's timers and the way both animate in
+      // survive what they show; neither takes any height with nothing to
+      // show, and the shell then leaves no gap for them.
+      footer: const Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // FR-UX-01: the library-wide menus, above everything the destination
-          // owns.
-          const ShellMenuBar(),
-          const Divider(height: 1, thickness: 1),
-          Expanded(
-            child: Row(
-              children: [
-                ShellNavigationPanel(
-                  selected: destination,
-                  onSelected: ref.read(shellControllerProvider.notifier).go,
-                ),
-                const VerticalDivider(width: 1, thickness: 1),
-                Expanded(child: ShellContentArea(destination: destination)),
-              ],
-            ),
-          ),
           // The music playing, under whatever the owner is browsing
-          // (libraries-only design §6). No height when nothing is loaded.
-          const PlayerBar(),
+          // (libraries-only design §6).
+          PlayerBar(),
           // FR-LB-15: whatever the core is indexing, below everything else.
-          // It takes no height when nothing is running, so the shell is
-          // unchanged for anyone not indexing.
-          const BackgroundActivityStrip(),
+          BackgroundActivityStrip(),
         ],
       ),
     );
@@ -109,32 +110,42 @@ class ShellContentArea extends ConsumerWidget {
     // needs the shell's, to say where the owner is.
     final headed = searching || destination is! LibraryDestination;
 
-    return Padding(
-      padding: const EdgeInsets.all(BifrostSpace.s24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (headed) ...[
-            Text(heading, style: theme.textTheme.headlineSmall),
-            const SizedBox(height: BifrostSpace.s16),
-          ],
-          Expanded(
-            child: switch (destination) {
-              // AF-02 needs nothing of its own: an empty term is not a search,
-              // and the listing is already what an absent search shows.
-              // FR-CT-06 matches file names and file metadata, and bookmarks
-              // are not files: the field is withheld there (see
-              // `ShellMenuBar`), so a term left over from another area must
-              // not replace the bookmarks with matching files either.
-              _ when searching && destination is! BookmarksDestination =>
-                const CatalogSearchResults(),
-              HomeDestination() => const HomeDashboard(),
-              BookmarksDestination() => const BookmarksView(),
-              LibraryDestination(:final uuid) => LibraryView(uuid: uuid),
-            },
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // FR-UX-01: the library-wide menus, above everything the
+        // destination owns, inside the page's panel.
+        const ShellMenuBar(),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.all(BifrostSpace.s24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (headed) ...[
+                  Text(heading, style: theme.textTheme.headlineSmall),
+                  const SizedBox(height: BifrostSpace.s16),
+                ],
+                Expanded(
+                  child: switch (destination) {
+                    // AF-02 needs nothing of its own: an empty term is not a search,
+                    // and the listing is already what an absent search shows.
+                    // FR-CT-06 matches file names and file metadata, and bookmarks
+                    // are not files: the field is withheld there (see
+                    // `ShellMenuBar`), so a term left over from another area must
+                    // not replace the bookmarks with matching files either.
+                    _ when searching && destination is! BookmarksDestination =>
+                      const CatalogSearchResults(),
+                    HomeDestination() => const HomeDashboard(),
+                    BookmarksDestination() => const BookmarksView(),
+                    LibraryDestination(:final uuid) => LibraryView(uuid: uuid),
+                  },
+                ),
+              ],
+            ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

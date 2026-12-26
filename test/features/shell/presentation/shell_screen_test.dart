@@ -1,20 +1,28 @@
 import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
 import 'package:alexandria_ui/core/startup/core_unavailable_screen.dart';
+import 'package:alexandria_ui/core/theme/app_theme.dart';
 import 'package:alexandria_ui/core/theme/breakpoints.dart';
+import 'package:alexandria_ui/features/catalog/presentation/catalog_search_view.dart';
 import 'package:alexandria_ui/features/libraries/domain/library.dart';
+import 'package:alexandria_ui/features/playback/presentation/player_bar.dart';
 import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
+import 'package:alexandria_ui/features/shell/presentation/background_activity_strip.dart';
+import 'package:alexandria_ui/features/shell/presentation/shell_menu_bar.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_navigation_panel.dart';
 import 'package:alexandria_ui/features/lifecycle/presentation/missing_files_screen.dart';
 import 'package:alexandria_ui/features/shell/presentation/library_menu.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../support/app_harness.dart';
+import '../../../support/busy_shell.dart';
 import '../../../support/fake_library_gateway.dart';
+import '../../../support/in_memory_settings_store.dart';
 import '../../../support/shell_harness.dart';
 
 /// The application shell (UC-38, FR-UX-01, FR-UX-02, FR-UX-11).
@@ -48,6 +56,262 @@ void main() {
     // is the shape that catches a panel which clips instead of adapting.
     'AWideButShortWindow': Size(1360, 640),
   };
+
+  /// The floating panel [child] is drawn in: the menu's, the page's or the
+  /// footer's.
+  Finder panelOf(Finder child) =>
+      find.ancestor(of: child, matching: find.byType(BifrostPanel)).first;
+
+  Rect menuPanel(WidgetTester tester) =>
+      tester.getRect(panelOf(find.byType(ShellNavigationPanel)));
+
+  Rect pagePanel(WidgetTester tester) =>
+      tester.getRect(panelOf(find.byType(ShellContentArea)));
+
+  /// The colour the shell's ground is painted in: its outer scaffold's.
+  Color? ground(WidgetTester tester) => tester
+      .widget<Scaffold>(
+        find
+            .descendant(
+              of: find.byType(ShellScreen),
+              matching: find.byType(Scaffold),
+            )
+            .first,
+      )
+      .backgroundColor;
+
+  BifrostColors colorsOf(WidgetTester tester) =>
+      BifrostColors.of(tester.element(find.byType(ShellContentArea)));
+
+  /// The shell over [busyShellOverrides], at [surfaceSize], with no re-check
+  /// of its own at startup: the footer is empty until the test fills it.
+  Future<ProviderContainer> pumpBusy(
+    WidgetTester tester, {
+    Size surfaceSize = Breakpoint.minimumWindowSize,
+    ThemeMode themeMode = ThemeMode.light,
+    List<Library> libraries = const [
+      Library(uuid: 'lib-1', name: 'Course', rootPath: '/course'),
+    ],
+  }) => tester.pumpShell(
+    surfaceSize: surfaceSize,
+    themeMode: themeMode,
+    settings: InMemorySettingsStore(
+      themeMode: themeMode,
+      rechecksAtStartup: false,
+    ),
+    extraOverrides: [
+      ...busyShellOverrides(),
+      libraryGatewayProvider.overrideWithValue(
+        FakeLibraryGateway(libraries: libraries),
+      ),
+    ],
+  );
+
+  /// Resizes the window to [size], as the window manager would.
+  Future<void> resize(WidgetTester tester, Size size) async {
+    await tester.binding.setSurfaceSize(size);
+    tester.view.physicalSize = size;
+    await tester.pumpAndSettle();
+  }
+
+  group('the floating shell (Decision 1)', () {
+    for (final (size, width) in [
+      (Breakpoint.minimumWindowSize, 80.0),
+      (const Size(1280, 800), 96.0),
+      (const Size(1700, 1000), 256.0),
+    ]) {
+      testWidgets(
+        'GivenEachTier_WhenTheShellIsDrawn_ThenTheMenuAndThePageAreTwoPanelsOnTheGround'
+        ' (${size.width.toInt()})',
+        (tester) async {
+          await pumpBusy(tester, surfaceSize: size);
+
+          expect(
+            menuPanel(tester),
+            Rect.fromLTRB(8, 8, 8 + width, size.height - 8),
+          );
+          expect(
+            pagePanel(tester),
+            Rect.fromLTRB(8 + width + 8, 8, size.width - 8, size.height - 8),
+          );
+          expect(ground(tester), colorsOf(tester).ground);
+        },
+      );
+    }
+
+    testWidgets(
+      'GivenASurfaceNarrowerThanTheMinimumWindow_WhenTheShellIsDrawn_ThenItDrawsTheMinimumWindowsLayout',
+      (tester) async {
+        // The window is never under 1024 px; a test surface that is still
+        // draws what the minimum window draws (Decision 15).
+        await pumpBusy(tester, surfaceSize: const Size(700, 800));
+
+        expect(tester.takeException(), isNull);
+        expect(menuPanel(tester).width, 80);
+        expect(pagePanel(tester).left, 8 + 80 + 8);
+        expect(find.byType(NavigationBar), findsNothing);
+        expect(find.byTooltip('Home'), findsOneWidget);
+      },
+    );
+
+    for (final (name, system, chosen, drawn) in [
+      ('DarkChosenOnALightSystem', Brightness.light, ThemeMode.dark, 'Dark'),
+      ('LightChosenOnADarkSystem', Brightness.dark, ThemeMode.light, 'Light'),
+    ]) {
+      testWidgets(
+        'Given${name}_WhenTheShellIsDrawn_ThenGroundPanelsAndFooterAre$drawn',
+        (tester) async {
+          tester.platformDispatcher.platformBrightnessTestValue = system;
+          addTearDown(
+            tester.platformDispatcher.clearPlatformBrightnessTestValue,
+          );
+          final container = await pumpBusy(tester, themeMode: chosen);
+          await tester.playATrack(container);
+
+          final colors =
+              (chosen == ThemeMode.dark ? AppTheme.dark : AppTheme.light)
+                  .extension<BifrostColors>()!;
+          expect(ground(tester), colors.ground);
+          for (final child in [
+            find.byType(ShellNavigationPanel),
+            find.byType(ShellContentArea),
+            find.byType(PlayerBar),
+          ]) {
+            final panel = tester.widget<Material>(
+              find
+                  .descendant(
+                    of: panelOf(child),
+                    matching: find.byType(Material),
+                  )
+                  .first,
+            );
+            expect(panel.color, colors.background);
+          }
+        },
+      );
+    }
+  });
+
+  group('the room the page keeps (Decision 3)', () {
+    for (final (where, inALibrary) in [('ALibrary', true), ('Home', false)]) {
+      testWidgets(
+        'GivenTheMinimumWindowWithMusicPlayingAndARunGoing_When${where}IsOpen'
+        '_ThenTheContentKeepsAtLeast430Pixels',
+        (tester) async {
+          final container = await pumpBusy(tester);
+          await tester.playATrack(container);
+          await tester.startARun(container);
+          if (inALibrary) await tester.openLibrary(shelf);
+
+          final room =
+              tester.getBottomLeft(find.byType(ShellContentArea)).dy -
+              tester.getBottomLeft(find.byType(ShellMenuBar)).dy;
+          debugPrint('room under the bar at 1024 x 640 on $where: $room');
+          expect(room, greaterThanOrEqualTo(430));
+          expect(tester.takeException(), isNull);
+
+          container.dispose();
+        },
+      );
+    }
+  });
+
+  group('what a resize keeps (Decision 1)', () {
+    testWidgets(
+      'GivenASearchTermAScrolledMenuASongPlayingAndARunReported_WhenTheWindowCrosses1280And1600_ThenAllFourAreKept',
+      (tester) async {
+        final container = await pumpBusy(
+          tester,
+          libraries: [
+            for (var n = 1; n <= 40; n++)
+              Library(
+                uuid: 'lib-$n',
+                name: 'Library ${n.toString().padLeft(2, '0')}',
+                rootPath: '/library-$n',
+              ),
+          ],
+        );
+        await tester.playATrack(container);
+        await tester.startARun(container);
+        await tester.enterText(find.byType(CatalogSearchField), 'Mare');
+        await tester.pumpAndSettle();
+
+        final menu = find
+            .descendant(
+              of: find.byType(ShellNavigationPanel),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        final scrolled = tester.state<ScrollableState>(menu);
+        scrolled.position.jumpTo(200);
+        await tester.pumpAndSettle();
+        final strip = tester.state(find.byType(BackgroundActivityStrip));
+
+        for (final size in const [
+          Size(1280, 800),
+          Size(1700, 1000),
+          Breakpoint.minimumWindowSize,
+        ]) {
+          await resize(tester, size);
+          final at = '${size.width.toInt()}';
+
+          expect(
+            find.descendant(
+              of: find.byType(CatalogSearchField),
+              matching: find.text('Mare'),
+            ),
+            findsOneWidget,
+            reason: 'the search term at $at',
+          );
+          expect(tester.state<ScrollableState>(menu), same(scrolled));
+          expect(
+            scrolled.position.pixels,
+            200,
+            reason: 'the menu scrolled at $at',
+          );
+          expect(
+            find.descendant(
+              of: find.byType(PlayerBar),
+              matching: find.byType(Slider),
+            ),
+            findsOneWidget,
+            reason: 'the song at $at',
+          );
+          expect(
+            tester.state(find.byType(BackgroundActivityStrip)),
+            same(strip),
+          );
+          expect(
+            tester.getSize(find.byType(BackgroundActivityStrip)).height,
+            BackgroundActivityStrip.expandedHeight,
+            reason: 'the run at $at',
+          );
+          expect(tester.takeException(), isNull);
+        }
+
+        container.dispose();
+      },
+    );
+
+    testWidgets(
+      'GivenTheShell_WhenAFullScreenDialogOpensOverIt_ThenNoKeyIsUsedTwice',
+      (tester) async {
+        await tester.pumpShell(surfaceSize: Breakpoint.minimumWindowSize);
+
+        await tester.tap(find.byType(LibraryMenu));
+        await tester.pumpAndSettle();
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(ShellScreen)),
+        );
+        await tester.tap(find.text(l10n.missingFilesOpen));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(MissingFilesScreen), findsOneWidget);
+        expect(find.byType(ShellScreen), findsOneWidget);
+      },
+    );
+  });
 
   group('the library tools the panel reaches (UC-37 main flow step 1)', () {
     /// Opens the bar's Library menu.

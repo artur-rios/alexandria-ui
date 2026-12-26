@@ -34,6 +34,23 @@ class ShellNavigationPanel extends ConsumerWidget {
     super.key,
   });
 
+  /// The menu's width at the narrowest tier: a column of icons.
+  static const double iconsWidth = 80;
+
+  /// The menu's width where its labels sit under the icons.
+  static const double labelledWidth = 96;
+
+  /// The menu's width at the widest tier, the labels beside the icons.
+  static const double extendedWidth = 256;
+
+  /// Where an entry's icon starts at the widest tier, from the panel's edge:
+  /// the entry's inset and the fill's own padding before the icon. The brand
+  /// centres its mark on it.
+  static const double extendedIconInset = BifrostSpace.s12 + BifrostSpace.s16;
+
+  /// The menu's width at [breakpoint]: the shell draws its panel this wide.
+  static double widthFor(Breakpoint breakpoint) => _Tier.of(breakpoint).width;
+
   /// The destination currently shown.
   final ShellDestination selected;
 
@@ -58,8 +75,8 @@ class ShellNavigationPanel extends ConsumerWidget {
       required String label,
     }) => _PanelEntry(
       tier: tier,
-      icon: Icon(icon),
-      selectedIcon: Icon(selectedIcon),
+      icon: icon,
+      selectedIcon: selectedIcon,
       label: label,
       selected: selected == destination,
       onTap: () => onSelected(destination),
@@ -80,74 +97,64 @@ class ShellNavigationPanel extends ConsumerWidget {
     // A scroll view because a window can be wide and short, and an owner can
     // have more libraries than any window is tall: scrolling is how the panel
     // keeps every entry reachable — FR-UX-02 forbids clipping one, not making
-    // it scroll to. The minimum height is what still lets the panel fill a
-    // tall window, which a bare scroll view would collapse to its entries.
-    return LayoutBuilder(
-      builder: (context, constraints) => SizedBox(
-        width: tier.width,
-        child: SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: BifrostSpace.s8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  fixed(
-                    const HomeDestination(),
-                    icon: Icons.home_outlined,
-                    selectedIcon: Icons.home,
-                    label: l10n.destinationHome,
-                  ),
-                  fixed(
-                    const BookmarksDestination(),
-                    icon: Icons.bookmark_outline,
-                    selectedIcon: Icons.bookmark,
-                    label: l10n.destinationBookmarks,
-                  ),
-                  // A list that could not be read says so, with the retry:
-                  // with the libraries being the whole menu below the two
-                  // fixed entries, an empty section would read as "you have
-                  // none", a count the panel never made. Not a destination,
-                  // so tapping it asks again rather than moving anywhere.
-                  if (state.hasError && !state.hasValue)
-                    _PanelEntry(
-                      tier: tier,
-                      icon: const Icon(Icons.sync_problem),
-                      selectedIcon: const Icon(Icons.sync_problem),
-                      label: l10n.librariesLoadFailed,
-                      selected: false,
-                      tooltipAtEveryTier: true,
-                      onTap: () => unawaited(
-                        ref.read(librariesControllerProvider.notifier).reload(),
-                      ),
-                    ),
-                  if (libraries != null && libraries.isEmpty)
-                    // The libraries are the whole of the menu below the two
-                    // fixed entries, so an empty catalog offers the one thing
-                    // that fills it.
-                    _PanelEntry(
-                      tier: tier,
-                      icon: const Icon(Icons.create_new_folder_outlined),
-                      selectedIcon: const Icon(
-                        Icons.create_new_folder_outlined,
-                      ),
-                      label: l10n.libraryAdd,
-                      selected: false,
-                      onTap: () => openLibrariesAndAdd(context, ref),
-                    ),
-                  for (final library in pinned) libraryEntry(library),
-                  if (pinned.isNotEmpty && others.isNotEmpty)
-                    const Divider(
-                      height: BifrostSpace.s16,
-                      indent: BifrostSpace.s16,
-                      endIndent: BifrostSpace.s16,
-                    ),
-                  for (final library in others) libraryEntry(library),
-                ],
-              ),
+    // it scroll to. It paints nothing of its own: the shell's panel, which
+    // holds it under the brand, is the surface behind the entries.
+    return SingleChildScrollView(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: BifrostSpace.s4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            fixed(
+              const HomeDestination(),
+              icon: Icons.home_outlined,
+              selectedIcon: Icons.home,
+              label: l10n.destinationHome,
             ),
-          ),
+            fixed(
+              const BookmarksDestination(),
+              icon: Icons.bookmark_outline,
+              selectedIcon: Icons.bookmark,
+              label: l10n.destinationBookmarks,
+            ),
+            // A list that could not be read says so, with the retry:
+            // with the libraries being the whole menu below the two
+            // fixed entries, an empty section would read as "you have
+            // none", a count the panel never made. Not a destination,
+            // so tapping it asks again rather than moving anywhere.
+            if (state.hasError && !state.hasValue)
+              _PanelEntry(
+                tier: tier,
+                icon: Icons.sync_problem,
+                selectedIcon: Icons.sync_problem,
+                label: l10n.librariesLoadFailed,
+                selected: false,
+                tooltipAtEveryTier: true,
+                onTap: () => unawaited(
+                  ref.read(librariesControllerProvider.notifier).reload(),
+                ),
+              ),
+            if (libraries != null && libraries.isEmpty)
+              // The libraries are the whole of the menu below the two
+              // fixed entries, so an empty catalog offers the one thing
+              // that fills it.
+              _PanelEntry(
+                tier: tier,
+                icon: Icons.create_new_folder_outlined,
+                selectedIcon: Icons.create_new_folder_outlined,
+                label: l10n.libraryAdd,
+                selected: false,
+                onTap: () => openLibrariesAndAdd(context, ref),
+              ),
+            for (final library in pinned) libraryEntry(library),
+            if (pinned.isNotEmpty && others.isNotEmpty)
+              const Divider(
+                height: BifrostSpace.s16,
+                indent: BifrostSpace.s16,
+                endIndent: BifrostSpace.s16,
+              ),
+            for (final library in others) libraryEntry(library),
+          ],
         ),
       ),
     );
@@ -161,9 +168,9 @@ class ShellNavigationPanel extends ConsumerWidget {
 /// at once rather than only the selected one, because a menu that names one
 /// entry makes the others unreadable at a glance for no space saved.
 enum _Tier {
-  icons(80),
-  labelled(96),
-  extended(256);
+  icons(ShellNavigationPanel.iconsWidth),
+  labelled(ShellNavigationPanel.labelledWidth),
+  extended(ShellNavigationPanel.extendedWidth);
 
   const _Tier(this.width);
 
@@ -181,7 +188,7 @@ enum _Tier {
 ///
 /// Right-click and long-press open the same menu: pin or unpin, add to or
 /// remove from the favorites, and rename. A change the core refuses is not
-/// shown — the list is only ever what the core says — and a snackbar says it
+/// shown — the list is only ever what the core says — and a toast says it
 /// could not be saved.
 class _LibraryEntry extends ConsumerWidget {
   const _LibraryEntry({
@@ -200,34 +207,18 @@ class _LibraryEntry extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final controller = ref.read(librariesControllerProvider.notifier);
 
     Future<void> save(Future<Failure?> Function() change) async {
-      // Taken before the call, so the answer can be said even if this entry
-      // has been rebuilt somewhere else in the list by the time it arrives.
-      final messenger = ScaffoldMessenger.of(context);
+      // The root navigator's context, taken before the call: it outlives
+      // this entry, which may have been rebuilt elsewhere in the list, or
+      // be gone, by the time the answer arrives, and it reaches the shell's
+      // messenger.
+      final host = Navigator.of(context, rootNavigator: true).context;
       final failure = await change();
-      if (failure == null) return;
+      if (failure == null || !host.mounted) return;
 
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryChangeNotSaved)),
-      );
-    }
-
-    Widget folder(IconData icon) {
-      if (!library.pinned) return Icon(icon);
-
-      return Badge(
-        backgroundColor: theme.colorScheme.tertiaryContainer,
-        label: Icon(
-          Icons.push_pin,
-          size: 10,
-          color: theme.colorScheme.onTertiaryContainer,
-          semanticLabel: l10n.libraryPinned,
-        ),
-        child: Icon(icon),
-      );
+      BifrostToast.show(host, l10n.libraryChangeNotSaved);
     }
 
     return MenuAnchor(
@@ -261,8 +252,9 @@ class _LibraryEntry extends ConsumerWidget {
       ],
       builder: (context, menu, _) => _PanelEntry(
         tier: tier,
-        icon: folder(Icons.folder_outlined),
-        selectedIcon: folder(Icons.folder),
+        icon: Icons.folder_outlined,
+        selectedIcon: Icons.folder,
+        pinned: library.pinned ? l10n.libraryPinned : null,
         label: library.name,
         selected: selected,
         // A library's name can be longer than the panel is wide, and its
@@ -277,7 +269,21 @@ class _LibraryEntry extends ConsumerWidget {
   }
 }
 
-/// One entry of the panel, laid out for its [tier].
+/// The indicator behind an entry's icon where the label is not beside it:
+/// the size Material's rail draws its own.
+const double _indicatorWidth = 56;
+const double _indicatorHeight = 32;
+
+/// One entry of the panel, laid out for its [tier], drawn as Bifrost's rail
+/// and sidebar draw a destination (Decision 23).
+///
+/// Its colours, shape and styles are the theme's `navigationRailTheme`: the
+/// selected entry on the rail's indicator, its icon in the accent and the
+/// others muted, the labels in the rail's label styles. At the widest tier
+/// the row is one target `BifrostSizes.minTarget` high with the indicator
+/// `BifrostSizes.navItem` high inside it, as Bifrost's sidebar draws it; at
+/// the narrower ones the indicator is the rail's, behind the icon. Each is
+/// one button for a screen reader, which says whether it is selected.
 class _PanelEntry extends StatelessWidget {
   const _PanelEntry({
     required this.tier,
@@ -286,19 +292,23 @@ class _PanelEntry extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.pinned,
     this.onSecondaryTapUp,
     this.onLongPress,
     this.tooltipAtEveryTier = false,
   });
 
   final _Tier tier;
-  final Widget icon;
-  final Widget selectedIcon;
+  final IconData icon;
+  final IconData selectedIcon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
   final GestureTapUpCallback? onSecondaryTapUp;
   final VoidCallback? onLongPress;
+
+  /// What the pin on the icon says, for a pinned library; null for none.
+  final String? pinned;
 
   /// Whether the label is also the tooltip where it is drawn, for a label
   /// too long to be sure it is drawn whole.
@@ -307,105 +317,163 @@ class _PanelEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final shown = selected ? selectedIcon : icon;
-    final labelStyle =
-        (tier == _Tier.extended
-                ? theme.textTheme.labelLarge
-                : theme.textTheme.labelMedium)
-            ?.copyWith(
-              color: selected ? colors.onSurface : colors.onSurfaceVariant,
-              fontWeight: selected ? FontWeight.w600 : null,
-            );
+    final rail = NavigationRailTheme.of(context);
+    final shape =
+        rail.indicatorShape ??
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(BifrostRadius.field),
+        );
+    final iconTheme = selected
+        ? rail.selectedIconTheme
+        : rail.unselectedIconTheme;
+    final railLabel = selected
+        ? rail.selectedLabelTextStyle
+        : rail.unselectedLabelTextStyle;
+    final indicator = selected ? rail.indicatorColor : null;
 
-    // The indicator behind the icon, as Material's own rail draws it; at the
-    // widest tier it runs the whole row, as a drawer's does.
-    Widget indicator({required Widget child, double? width}) => Container(
-      width: width,
-      height: 32,
-      alignment: Alignment.center,
-      decoration: ShapeDecoration(
-        shape: const StadiumBorder(),
-        color: selected ? colors.secondaryContainer : null,
-      ),
-      child: child,
+    Widget glyph = Icon(
+      selected ? selectedIcon : icon,
+      color: iconTheme?.color,
+      size: iconTheme?.size,
     );
-
-    final content = switch (tier) {
-      _Tier.icons => indicator(width: 56, child: shown),
-      _Tier.labelled => Column(
-        children: [
-          indicator(width: 56, child: shown),
-          const SizedBox(height: BifrostSpace.s4),
-          Text(
-            label,
-            style: labelStyle,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
-      _Tier.extended => Container(
-        height: 48,
-        padding: const EdgeInsets.symmetric(horizontal: BifrostSpace.s16),
-        decoration: ShapeDecoration(
-          shape: const StadiumBorder(),
-          color: selected ? colors.secondaryContainer : null,
+    if (pinned case final String pinned) {
+      // The theme's badge colours: the pin is a mark of the owner's, not a
+      // state, so it takes no informational colour.
+      glyph = Badge(
+        label: Icon(
+          Icons.push_pin,
+          size: 10,
+          color: theme.badgeTheme.textColor,
+          semanticLabel: pinned,
         ),
-        child: Row(
-          children: [
-            shown,
-            const SizedBox(width: BifrostSpace.s16),
-            Expanded(
-              child: Text(
-                label,
-                style: labelStyle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      ),
-    };
-
-    final entry = Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: BifrostSpace.s8,
-        vertical: BifrostSpace.s4,
-      ),
-      child: Semantics(
-        selected: selected,
-        button: true,
-        child: InkWell(
-          customBorder: tier == _Tier.extended
-              ? const StadiumBorder()
-              : RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(BifrostRadius.field),
-                ),
-          onTap: onTap,
-          onSecondaryTapUp: onSecondaryTapUp,
-          onLongPress: onLongPress,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: BifrostSpace.s4),
-            child: content,
-          ),
-        ),
-      ),
-    );
+        child: glyph,
+      );
+    }
 
     // The label is the tooltip where it is not drawn — which is also what
     // names the entry to a screen reader there. Where it is drawn, only an
     // entry whose label may be cut short repeats it as a tooltip; for the
     // others it would be noise.
-    if (tier != _Tier.icons && !tooltipAtEveryTier) return entry;
-    return Tooltip(
-      message: label,
-      // Where the label is drawn it already names the entry to a screen
-      // reader; the tooltip saying it again would be read twice.
-      excludeFromSemantics: tier != _Tier.icons,
-      child: entry,
+    final tipped = tier == _Tier.icons || tooltipAtEveryTier;
+
+    Widget target({required Widget child}) {
+      // Its own surface: the ink is painted, and clipped, with the entry
+      // where the scrolling menu puts it.
+      Widget pressable = Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          customBorder: shape,
+          onTap: onTap,
+          onSecondaryTapUp: onSecondaryTapUp,
+          onLongPress: onLongPress,
+          child: child,
+        ),
+      );
+      if (tipped) {
+        pressable = Tooltip(
+          message: label,
+          // Where the label is drawn it already names the entry to a screen
+          // reader; the tooltip saying it again would be read twice.
+          excludeFromSemantics: tier != _Tier.icons,
+          child: pressable,
+        );
+      }
+
+      // Inside the one node, so that the tooltip names the button it is on.
+      return Semantics(
+        container: true,
+        button: true,
+        selected: selected,
+        child: pressable,
+      );
+    }
+
+    // The indicator behind the icon, as the rail draws it.
+    final behindTheIcon = Ink(
+      width: _indicatorWidth,
+      height: _indicatorHeight,
+      decoration: ShapeDecoration(shape: shape, color: indicator),
+      child: Center(child: glyph),
     );
+
+    return switch (tier) {
+      _Tier.icons => Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: BifrostSpace.s8,
+          vertical: BifrostSpace.s4,
+        ),
+        child: target(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: BifrostSpace.s4),
+            child: Center(child: behindTheIcon),
+          ),
+        ),
+      ),
+      _Tier.labelled => Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: BifrostSpace.s8,
+          vertical: BifrostSpace.s4,
+        ),
+        child: target(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: BifrostSpace.s4),
+            child: Column(
+              children: [
+                behindTheIcon,
+                const SizedBox(height: BifrostSpace.s4),
+                Text(
+                  label,
+                  // The rail's label, at the size Bifrost's rail draws a
+                  // label under its icon.
+                  style: railLabel?.copyWith(
+                    fontSize: BifrostTypeScale.navLabel.size,
+                    height:
+                        BifrostTypeScale.navLabel.height /
+                        BifrostTypeScale.navLabel.size,
+                    fontWeight: BifrostTypeScale.navLabel.weight,
+                  ),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      _Tier.extended => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: BifrostSpace.s12),
+        child: target(
+          child: SizedBox(
+            height: BifrostSizes.minTarget,
+            child: Center(
+              child: Ink(
+                height: BifrostSizes.navItem,
+                decoration: ShapeDecoration(shape: shape, color: indicator),
+                padding: const EdgeInsetsDirectional.only(
+                  start:
+                      ShellNavigationPanel.extendedIconInset - BifrostSpace.s12,
+                  end: BifrostSpace.s12,
+                ),
+                child: Row(
+                  children: [
+                    glyph,
+                    const SizedBox(width: BifrostSpace.s12),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: railLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    };
   }
 }
