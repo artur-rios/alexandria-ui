@@ -25,6 +25,16 @@ dependencies:
   # that still draw with the SDK's copy are bridged in `lib/app.dart`.
   material_ui: ^1.11.0
 
+  # The design system of the platform's apps: the theme, the tokens every
+  # colour, spacing and radius comes from, the shared widgets and the fonts
+  # (Geist and JetBrains Mono, bundled in the package). From its public
+  # GitHub mirror, which a CI container can fetch without a credential.
+  bifrost_ui:
+    git:
+      url: https://github.com/artur-rios/bifrost.git
+      path: packages/bifrost_ui
+      ref: 041801f6cb85d1c0abeb7b2a211b1993b3660911 # 0.3.0 once it is tagged
+
   # Composition root and state management (IR-07).
   flutter_riverpod: ^3.5.0
 

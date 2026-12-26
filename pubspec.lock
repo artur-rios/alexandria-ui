@@ -64,6 +64,15 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.2.4"
+  bifrost_ui:
+    dependency: "direct main"
+    description:
+      path: "packages/bifrost_ui"
+      ref: "041801f6cb85d1c0abeb7b2a211b1993b3660911"
+      resolved-ref: "041801f6cb85d1c0abeb7b2a211b1993b3660911"
+      url: "https://github.com/artur-rios/bifrost.git"
+    source: git
+    version: "0.2.0"
   boolean_selector:
     dependency: transitive
     description:
