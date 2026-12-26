@@ -2,16 +2,22 @@ import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/failures/core_status.dart';
 import 'package:alexandria_ui/core/failures/failure.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/features/indexing/domain/index_gateway.dart';
+import 'package:alexandria_ui/features/indexing/domain/index_run.dart';
 import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/libraries/domain/library_gateway.dart';
 import 'package:alexandria_ui/features/libraries/presentation/libraries_view.dart';
+import 'package:alexandria_ui/features/libraries/presentation/library_run_status.dart';
 import 'package:alexandria_ui/features/libraries/presentation/library_view.dart';
 import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
+import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/fake_index_gateway.dart';
 import '../../../support/fake_library_gateway.dart';
 import '../../../support/shell_harness.dart';
 
@@ -343,6 +349,86 @@ void main() {
       findsNothing,
     );
   });
+
+  for (final (name, run) in const [
+    (
+      'ThatFailed',
+      IndexRun(
+        runId: 'r-failed',
+        root: '/library/course',
+        status: IndexRunStatus.failed,
+      ),
+    ),
+    (
+      'ThatCouldNotReadSomeFiles',
+      IndexRun(
+        runId: 'r-failed',
+        root: '/library/course',
+        status: IndexRunStatus.complete,
+        counts: IndexRunCounts(scanned: 40, indexed: 38, failed: 2),
+      ),
+    ),
+  ]) {
+    testWidgets('GivenARun${name}_WhenItsLibrarysRowIsDrawn'
+        '_ThenItsLineIsAnIconBesideItsWordsInTheErrorColourWithinTheRow', (
+      tester,
+    ) async {
+      // The run's line is shared with the library's header and with a
+      // favourite's card on Home; this is its host in Manage libraries.
+      final container = await tester.pumpShell(
+        surfaceSize: const Size(1440, 1000),
+        extraOverrides: <Override>[
+          libraryGatewayProvider.overrideWithValue(
+            FakeLibraryGateway(libraries: [course]),
+          ),
+          indexGatewayProvider.overrideWithValue(
+            FakeIndexGateway()..readOutcomes = [IndexRunOutcome.read(run: run)],
+          ),
+          runPollIntervalProvider.overrideWithValue(const Duration(hours: 1)),
+        ],
+      );
+      await tester.openLibrariesPage();
+      await tester.runAsync(
+        () => container
+            .read(indexRunsControllerProvider.notifier)
+            .follow(course.uuid, run.runId),
+      );
+      await tester.pumpAndSettle();
+
+      final row = find.descendant(
+        of: find.byType(LibrariesView),
+        matching: find.byType(Card),
+      );
+      final line = find.descendant(
+        of: row,
+        matching: find.widgetWithText(
+          IconBesideText,
+          libraryRunOutcome(run, messages(tester)),
+        ),
+      );
+      expect(line, findsOneWidget);
+      final error = BifrostColors.of(tester.element(line)).error;
+      final icon = find.descendant(of: line, matching: find.byType(Icon));
+      expect(tester.widget<Icon>(icon).icon, Icons.error_outline);
+      expect(tester.widget<Icon>(icon).color, error);
+      final words = find.descendant(of: line, matching: find.byType(RichText));
+      expect(tester.widget<RichText>(words.last).text.style?.color, error);
+      expect(
+        tester.getTopRight(icon).dx,
+        lessThan(tester.getTopLeft(words.last).dx),
+        reason: 'the icon is beside the words',
+      );
+
+      expect(tester.takeException(), isNull);
+      final rowRect = tester.getRect(
+        find.ancestor(of: line, matching: find.byType(Card)).first,
+      );
+      final lineRect = tester.getRect(line);
+      expect(lineRect.left, greaterThanOrEqualTo(rowRect.left));
+      expect(lineRect.right, lessThanOrEqualTo(rowRect.right));
+      expect(lineRect.bottom, lessThanOrEqualTo(rowRect.bottom));
+    });
+  }
 
   testWidgets('GivenALibraryRow_WhenItIsTapped_ThenTheDialogClosesOnIt', (
     tester,

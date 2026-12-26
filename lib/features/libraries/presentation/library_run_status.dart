@@ -65,36 +65,51 @@ class LibraryRunStatus extends ConsumerWidget {
     final failed = followed.counts?.failed ?? 0;
     final outcome = _settled(followed, l10n);
 
+    final words = Expanded(
+      // A run that did not finish, or left files out, is a failure said in a
+      // line: its icon beside its words, so colour does not carry it alone.
+      child: outcome.failed
+          ? IconBesideText.error(
+              outcome.sentence,
+              style: theme.textTheme.bodySmall,
+              iconSize: BifrostSpace.s16,
+            )
+          : Text(outcome.sentence, style: theme.textTheme.bodySmall),
+    );
+    final dismiss = IconButton(
+      icon: const Icon(Icons.close),
+      tooltip: l10n.dismiss,
+      onPressed: () =>
+          ref.read(indexRunsControllerProvider.notifier).dismiss(library.uuid),
+    );
+
+    if (failed == 0) return _line(theme, [words, dismiss]);
+
+    // Which files, not just how many: those files are on disk and in no
+    // listing, and this is the one place they are named (core FR-FC-42). The
+    // button goes under the words, where they start: beside them, in a
+    // favourite's 280-pixel card on Home, it left the words no room at all.
     return _line(theme, [
       Expanded(
-        // A run that did not finish, or left files out, is a failure said in
-        // a line: its icon beside its words, so colour does not carry it
-        // alone.
-        child: outcome.failed
-            ? IconBesideText.error(
-                outcome.sentence,
-                style: theme.textTheme.bodySmall,
-                iconSize: BifrostSpace.s16,
-              )
-            : Text(outcome.sentence, style: theme.textTheme.bodySmall),
-      ),
-      // Which files, not just how many: those files are on disk and in no
-      // listing, and this is the one place they are named (core FR-FC-42).
-      if (failed > 0)
-        TextButton(
-          onPressed: () => RunFailuresScreen.show(
-            context,
-            followed.runId,
-            reportedCount: failed,
-          ),
-          child: Text(l10n.runFailuresOpen),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [words, dismiss]),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(
+                start: BifrostSpace.s16 + BifrostSpace.s8,
+              ),
+              child: TextButton(
+                onPressed: () => RunFailuresScreen.show(
+                  context,
+                  followed.runId,
+                  reportedCount: failed,
+                ),
+                child: Text(l10n.runFailuresOpen),
+              ),
+            ),
+          ],
         ),
-      IconButton(
-        icon: const Icon(Icons.close),
-        tooltip: l10n.dismiss,
-        onPressed: () => ref
-            .read(indexRunsControllerProvider.notifier)
-            .dismiss(library.uuid),
       ),
     ]);
   }

@@ -5,12 +5,17 @@ import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/catalog/presentation/catalog_search_view.dart';
 import 'package:alexandria_ui/features/catalog/presentation/home_dashboard.dart';
+import 'package:alexandria_ui/features/indexing/domain/index_gateway.dart';
+import 'package:alexandria_ui/features/indexing/domain/index_run.dart';
 import 'package:alexandria_ui/features/libraries/domain/catalog_stats.dart';
 import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/libraries/domain/library_gateway.dart';
 import 'package:alexandria_ui/features/libraries/presentation/libraries_view.dart';
+import 'package:alexandria_ui/features/libraries/presentation/library_run_status.dart';
+import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
 import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -153,6 +158,88 @@ void main() {
       // The run is deliberately still going, so the poller is stopped here.
       container.dispose();
     });
+
+    for (final (name, run) in const [
+      (
+        'ThatFailed',
+        IndexRun(
+          runId: 'r-failed',
+          root: '/media/Films',
+          status: IndexRunStatus.failed,
+        ),
+      ),
+      (
+        'ThatCouldNotReadSomeFiles',
+        IndexRun(
+          runId: 'r-failed',
+          root: '/media/Films',
+          status: IndexRunStatus.complete,
+          counts: IndexRunCounts(scanned: 40, indexed: 38, failed: 2),
+        ),
+      ),
+    ]) {
+      testWidgets('GivenARun${name}_WhenItsFavoritesCardIsDrawn'
+          '_ThenItsLineIsAnIconBesideItsWordsInTheErrorColourWithinTheCard', (
+        tester,
+      ) async {
+        // The run's line is shared with the library's header and with
+        // Manage libraries; a card is its narrowest host.
+        final container = await openHome(
+          tester,
+          gateway: FakeLibraryGateway(
+            libraries: [library('Films', favorite: true)],
+          ),
+          indexGateway: FakeIndexGateway()
+            ..readOutcomes = [IndexRunOutcome.read(run: run)],
+        );
+        await tester.runAsync(
+          () => container
+              .read(indexRunsControllerProvider.notifier)
+              .follow('uuid-Films', run.runId),
+        );
+        await tester.pumpAndSettle();
+
+        final card = inHome(find.byType(Card));
+        final line = find.descendant(
+          of: card,
+          matching: find.widgetWithText(
+            IconBesideText,
+            libraryRunOutcome(run, l10nOf(tester)),
+          ),
+        );
+        expect(line, findsOneWidget);
+        final error = BifrostColors.of(tester.element(line)).error;
+        final icon = find.descendant(of: line, matching: find.byType(Icon));
+        expect(tester.widget<Icon>(icon).icon, Icons.error_outline);
+        expect(tester.widget<Icon>(icon).color, error);
+        final words = find.descendant(
+          of: line,
+          matching: find.byType(RichText),
+        );
+        expect(tester.widget<RichText>(words.last).text.style?.color, error);
+        expect(
+          tester.getTopRight(icon).dx,
+          lessThan(tester.getTopLeft(words.last).dx),
+          reason: 'the icon is beside the words',
+        );
+
+        expect(tester.getSize(card).width, 280);
+        expect(tester.takeException(), isNull);
+        final cardRect = tester.getRect(card);
+        for (final part in [
+          line,
+          ...[
+            if (run.counts != null)
+              find.descendant(of: card, matching: find.byType(TextButton)),
+          ],
+        ]) {
+          final rect = tester.getRect(part);
+          expect(rect.left, greaterThanOrEqualTo(cardRect.left));
+          expect(rect.right, lessThanOrEqualTo(cardRect.right));
+          expect(rect.bottom, lessThanOrEqualTo(cardRect.bottom));
+        }
+      });
+    }
 
     testWidgets('GivenNoFavorites_WhenHomeOpens_ThenItSaysHowToMarkOne', (
       tester,
