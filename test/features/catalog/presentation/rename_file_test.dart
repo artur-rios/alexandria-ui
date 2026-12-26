@@ -9,11 +9,13 @@ import 'package:alexandria_ui/features/catalog/domain/file_name.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/catalog/presentation/rename_file_dialog.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_ways_out.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_library_gateway.dart';
 import '../../../support/shell_harness.dart';
@@ -333,6 +335,78 @@ void main() {
 
       expect(find.text(messages(tester).detailsNotFound), findsOneWidget);
     });
+
+    /// The notice that says the file is not there.
+    Finder theNotice() => find.ancestor(
+      of: find.text(lookupAppLocalizations(const Locale('en')).detailsNotFound),
+      matching: find.byType(AlertDialog),
+    );
+
+    testWidgets('GivenAFileThatIsNotFound_WhenTold'
+        '_ThenTheNoticeIsAnAlertDialogWithNoTitleAndItsCloseButton', (
+      tester,
+    ) async {
+      await openDialog(tester, outcomes: const [gone]);
+
+      await enter(tester, 'Blue.md');
+      await rename(tester);
+
+      expect(theNotice(), findsOneWidget);
+      // Decision 20: no title, which Bifrost's layout would require; drawn
+      // by the theme, inside Bifrost's route.
+      expect(tester.widget<AlertDialog>(theNotice()).title, isNull);
+      expect(
+        find.ancestor(
+          of: theNotice(),
+          matching: find.byType(BifrostWindowClassScope),
+        ),
+        findsOneWidget,
+      );
+      final close = find.descendant(
+        of: theNotice(),
+        matching: find.widgetWithText(
+          FilledButton,
+          messages(tester).preferencesClose,
+        ),
+      );
+      expect(close, findsOneWidget);
+      expect(
+        buttonHasTheFocus(
+          tester,
+          find.descendant(
+            of: close,
+            matching: find.text(messages(tester).preferencesClose),
+          ),
+        ),
+        isTrue,
+      );
+    });
+
+    // Review Focus 5: every way out of the notice is what it was.
+    for (final way in [...WayOut.values, null]) {
+      final by = way?.label ?? 'CloseButton';
+      testWidgets('GivenTheNoticeThatAFileIsNotFound_WhenLeftBy$by'
+          '_ThenItCloses', (tester) async {
+        await openDialog(tester, outcomes: const [gone]);
+        await enter(tester, 'Blue.md');
+        await rename(tester);
+        expect(theNotice(), findsOneWidget);
+
+        if (way == null) {
+          await tester.tap(
+            find.descendant(
+              of: theNotice(),
+              matching: find.text(messages(tester).preferencesClose),
+            ),
+          );
+          await tester.pumpAndSettle();
+        } else {
+          await leaveBy(tester, way);
+        }
+
+        expect(theNotice(), findsNothing);
+      });
+    }
   });
 
   // AF-04: the new name equals the current one.

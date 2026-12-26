@@ -9,6 +9,7 @@ import '../../catalog/domain/catalog_file.dart';
 import '../../catalog/presentation/music_display_name.dart';
 import '../../organization/domain/bookmark.dart';
 import '../../shell/presentation/confirmation_dialog.dart';
+import '../../shell/presentation/icon_beside_text.dart';
 import '../application/deletion_controller.dart';
 
 /// Deletes a file from its detail view (UC-33 main flow step 1).
@@ -121,12 +122,12 @@ class DeletionNoticeBar extends ConsumerWidget {
       padding: const EdgeInsets.only(top: BifrostSpace.s8),
       child: Row(
         children: [
+          // A refusal, said as a failure's line: its icon beside its words.
           Expanded(
-            child: Text(
+            child: IconBesideText.error(
               message,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+              style: theme.textTheme.bodySmall,
+              iconSize: BifrostSpace.s16,
             ),
           ),
           TextButton(

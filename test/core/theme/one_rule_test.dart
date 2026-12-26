@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// flat in the page's bar, and a button that destroys something taking the
 /// error colours; and a fourth, the outlined button drawn on the viewers'
 /// black surround taking the surround's `onSurround` (Decision 6). The last
-/// two are the only `styleFrom`s, listed below.
+/// two are the only `styleFrom`s, both built in one file listed below.
 void main() {
   /// Every `styleFrom(` the application is allowed, and why. Bifrost's theme
   /// has no destructive style yet, so a button that deletes, removes,
@@ -23,13 +23,12 @@ void main() {
   /// the surround's `onSurround` from that same place, and no other button
   /// does.
   const styleFromAllowed = <String, String>{
-    'lib/features/lifecycle/presentation/purge_on_disk_section.dart':
-        'the purge deletes files from the disk: the destructive look',
     'lib/features/shell/presentation/button_looks.dart':
         "two looks: the destructive one of every caller (the editor's "
-        "Discard first), and the outlined button on the viewers' and the "
-        "video player's black surround (the failure views' Rescan, the "
-        "video's Start over), in the surround's onSurround",
+        "Discard, the confirmation's confirm button, the purge on disk), "
+        "and the outlined button on the viewers' and the video player's "
+        "black surround (the failure views' Rescan, the video's Start "
+        "over), in the surround's onSurround",
   };
 
   /// What no file may write, and why.

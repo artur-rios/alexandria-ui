@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -53,12 +54,15 @@ class AddToWatchlistButton extends ConsumerWidget {
             ),
       ],
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(
+          horizontal: BifrostSpace.s12,
+          vertical: BifrostSpace.s8,
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(Icons.playlist_add),
-            const SizedBox(width: 8),
+            const SizedBox(width: BifrostSpace.s8),
             // Wraps rather than overflowing a narrow dialog.
             Flexible(child: Text(l10n.watchlistAddTo)),
           ],

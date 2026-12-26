@@ -8,7 +8,9 @@ import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../../catalog/domain/catalog_file.dart';
+import '../../shell/presentation/button_looks.dart';
 import '../../shell/presentation/confirmation_dialog.dart';
+import '../../shell/presentation/icon_beside_text.dart';
 import '../application/purge_controller.dart';
 
 /// Where a file is removed from disk as well as from the catalog (UC-36).
@@ -67,23 +69,20 @@ class PurgeOnDiskSection extends ConsumerWidget {
             onPressed: () => unawaited(_confirm(context, ref)),
             icon: const Icon(Icons.delete_forever_outlined),
             label: Text(l10n.purgeOnDiskAction),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: theme.colorScheme.error,
-            ),
+            // The destructive look every such button takes: the label and
+            // the glyph in the error colour, the theme's edge.
+            style: destructiveButtonStyle(context, ButtonKind.outlined),
           ),
         ),
 
-        // AF-02, AF-03, and AF-04, said where the action was taken.
+        // AF-02, AF-03, and AF-04, said where the action was taken, as a
+        // failure's line: its icon beside its words.
         if (_messageFor(purge, l10n) case final message?) ...[
           const SizedBox(height: BifrostSpace.s8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              message,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
+          IconBesideText.error(
+            message,
+            style: theme.textTheme.bodySmall,
+            iconSize: BifrostSpace.s16,
           ),
         ],
       ],

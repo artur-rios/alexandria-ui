@@ -9,6 +9,7 @@ import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/catalog/presentation/file_details_view.dart';
 import 'package:alexandria_ui/features/lifecycle/domain/file_hold.dart';
 import 'package:alexandria_ui/features/lifecycle/domain/lifecycle_gateway.dart';
+import 'package:alexandria_ui/features/lifecycle/presentation/delete_record_button.dart';
 import 'package:alexandria_ui/features/organization/domain/bookmark.dart';
 import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
 import 'package:alexandria_ui/features/shell/presentation/confirmation_dialog.dart';
@@ -18,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
 import '../../../support/dialog_ways_out.dart';
 import '../../../support/fake_bookmarks.dart';
 import '../../../support/fake_catalog_gateway.dart';
@@ -296,6 +298,25 @@ void main() {
             _ => messages(tester).deleteNotFound,
           }),
           findsOneWidget,
+        );
+      });
+
+      testWidgets('GivenItIs${label}_WhenItIsDeleted'
+          '_ThenTheAnswerIsAnErrorIconBesideItsWords', (tester) async {
+        await openDetails(
+          tester,
+          outcomes: [LifecycleWrite.failed(failure: failure)],
+        );
+
+        await tester.tap(find.text(messages(tester).deleteFile).last);
+        await tester.pumpAndSettle();
+        await confirm(tester);
+
+        tester.expectAFailuresLine(
+          DeletionNoticeBar,
+          message == 'deleteAlreadyDeleted'
+              ? messages(tester).deleteAlreadyDeleted
+              : messages(tester).deleteNotFound,
         );
       });
     }
