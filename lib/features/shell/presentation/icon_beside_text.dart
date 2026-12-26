@@ -57,6 +57,14 @@ class IconBesideText extends StatelessWidget {
   /// How large the icon is beside words of [style].
   final double iconSize;
 
+  /// The room between the icon and the words.
+  static const double gap = BifrostSpace.s8;
+
+  /// How far in from the line's start the words begin, beside an icon
+  /// [iconSize] wide: where something under the words starts to line up
+  /// with them.
+  static double wordsStart(double iconSize) => iconSize + gap;
+
   @override
   Widget build(BuildContext context) {
     final error = colour == null ? BifrostColors.of(context).error : null;
@@ -77,7 +85,7 @@ class IconBesideText extends StatelessWidget {
             child: Icon(icon, size: iconSize, color: colour ?? error),
           ),
         ),
-        const SizedBox(width: BifrostSpace.s8),
+        const SizedBox(width: gap),
         Expanded(child: Text(text, style: style)),
       ],
     );

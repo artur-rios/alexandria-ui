@@ -65,6 +65,7 @@ class LibraryRunStatus extends ConsumerWidget {
     final failed = followed.counts?.failed ?? 0;
     final outcome = _settled(followed, l10n);
 
+    const iconSize = BifrostSpace.s16;
     final words = Expanded(
       // A run that did not finish, or left files out, is a failure said in a
       // line: its icon beside its words, so colour does not carry it alone.
@@ -72,7 +73,7 @@ class LibraryRunStatus extends ConsumerWidget {
           ? IconBesideText.error(
               outcome.sentence,
               style: theme.textTheme.bodySmall,
-              iconSize: BifrostSpace.s16,
+              iconSize: iconSize,
             )
           : Text(outcome.sentence, style: theme.textTheme.bodySmall),
     );
@@ -86,27 +87,40 @@ class LibraryRunStatus extends ConsumerWidget {
     if (failed == 0) return _line(theme, [words, dismiss]);
 
     // Which files, not just how many: those files are on disk and in no
-    // listing, and this is the one place they are named (core FR-FC-42). The
-    // button goes under the words, where they start: beside them, in a
-    // favourite's 280-pixel card on Home, it left the words no room at all.
+    // listing, and this is the one place they are named (core FR-FC-42).
+    //
+    // The words get a row of their own: beside the two buttons, in a
+    // favourite's 280-pixel card on Home, they had no room at all. The
+    // buttons go under them in the order they had beside them, so the
+    // keyboard and a screen reader still meet the files before dismiss: the
+    // link where the words start (it has no inset of its own, and wraps
+    // before it pushes dismiss out), dismiss at the row's end.
     return _line(theme, [
       Expanded(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [words, dismiss]),
-            Padding(
-              padding: const EdgeInsetsDirectional.only(
-                start: BifrostSpace.s16 + BifrostSpace.s8,
-              ),
-              child: TextButton(
-                onPressed: () => RunFailuresScreen.show(
-                  context,
-                  followed.runId,
-                  reportedCount: failed,
+            Row(children: [words]),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: IconBesideText.wordsStart(iconSize),
+                    ),
+                    child: BifrostLinkButton(
+                      onPressed: () => RunFailuresScreen.show(
+                        context,
+                        followed.runId,
+                        reportedCount: failed,
+                      ),
+                      label: Text(l10n.runFailuresOpen),
+                    ),
+                  ),
                 ),
-                child: Text(l10n.runFailuresOpen),
-              ),
+                dismiss,
+              ],
             ),
           ],
         ),
