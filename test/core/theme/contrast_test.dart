@@ -195,10 +195,20 @@ final List<_Pair> _pairs = [
     name: 'info on the dialog',
     where:
         "the icon of a confirmation's reassuring notice on disk (the file is "
-        'not affected, not removed)',
+        "not affected, not removed) and of the update prompt's installing "
+        'line',
     foreground: (theme) => _bifrost(theme).info,
     background: (theme) => theme.dialogTheme.backgroundColor!,
     minimum: _icon,
+  ),
+  (
+    name: 'error on the dialog',
+    where:
+        "a failure's line in a dialog: the library name's refusal, the "
+        "update prompt's four failures, a form's refusal",
+    foreground: (theme) => _bifrost(theme).error,
+    background: (theme) => theme.dialogTheme.backgroundColor!,
+    minimum: _text,
   ),
   (
     name: 'warning on the dialog',

@@ -8,12 +8,20 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../../catalog/domain/file_size.dart';
+import '../../shell/presentation/form_dialog_content.dart';
+import '../../shell/presentation/icon_beside_text.dart';
+import '../../shell/presentation/section_heading.dart';
 import '../application/update_close.dart';
 import '../application/update_state.dart';
 import '../domain/release_info.dart';
 
 /// The update prompt, following the update as it moves along
 /// (update-check design §5).
+///
+/// One route, Bifrost's, held against its barrier and Escape. The offer and
+/// the download are Bifrost's dialog at a form's width (Decision 20); the
+/// failures and "installing" have no title, so they stay Material's
+/// `AlertDialog` drawn by the theme, their line an icon beside its words.
 class UpdateDialog extends ConsumerWidget {
   /// Creates the dialog.
   const UpdateDialog({super.key});
@@ -28,7 +36,7 @@ class UpdateDialog extends ConsumerWidget {
     if (container.read(updatePromptPresenceProvider)) return;
     presence.mark(open: true);
     try {
-      await showDialog<void>(
+      await showBifrostDialogRoute<void>(
         context: context,
         barrierDismissible: false,
         builder: (_) => const UpdateDialog(),
@@ -52,12 +60,14 @@ class UpdateDialog extends ConsumerWidget {
         ref.read(browserLauncherProvider).open(release.pageUrl);
 
     return switch (state) {
-      UpdateAvailable(:final release, :final canInstall) => AlertDialog(
-        title: Text(l10n.updateAvailableTitle(release.version.toString())),
-        content: _Offer(
-          release: release,
-          running: ref.read(appVersionProvider),
-          manual: !canInstall,
+      UpdateAvailable(:final release, :final canInstall) => BifrostDialogLayout(
+        title: l10n.updateAvailableTitle(release.version.toString()),
+        content: FormDialogContent(
+          child: _Offer(
+            release: release,
+            running: ref.read(appVersionProvider),
+            manual: !canInstall,
+          ),
         ),
         actions: [
           if (canInstall) ...[
@@ -97,25 +107,30 @@ class UpdateDialog extends ConsumerWidget {
         ],
       ),
       UpdateDownloading(:final release, :final received, :final total) =>
-        AlertDialog(
-          title: Text(l10n.updateAvailableTitle(release.version.toString())),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l10n.updateDownloading(
-                  formatFileSize(received),
-                  formatFileSize(total),
+        BifrostDialogLayout(
+          title: l10n.updateAvailableTitle(release.version.toString()),
+          content: FormDialogContent(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l10n.updateDownloading(
+                    formatFileSize(received),
+                    formatFileSize(total),
+                  ),
                 ),
-              ),
-              const SizedBox(height: BifrostSpace.s8),
-              LinearProgressIndicator(
-                value: total > 0 ? received / total : null,
-              ),
-            ],
+                const SizedBox(height: BifrostSpace.s8),
+                // The theme's line.
+                LinearProgressIndicator(
+                  value: total > 0 ? received / total : null,
+                ),
+              ],
+            ),
           ),
           actions: [
+            // Not the destructive look: a download can be started again,
+            // so stopping it loses nothing.
             TextButton(
               onPressed: controller.cancelDownload,
               child: Text(l10n.updateCancel),
@@ -174,7 +189,8 @@ class UpdateDialog extends ConsumerWidget {
     required VoidCallback onClose,
     required VoidCallback onOpenPage,
   }) => AlertDialog(
-    content: Text(message),
+    // A failure, said as one: its icon beside its words.
+    content: IconBesideText.error(message),
     actions: [
       TextButton(onPressed: onClose, child: Text(l10n.updateClose)),
       FilledButton(
@@ -199,33 +215,34 @@ class _Offer extends StatelessWidget {
   final String running;
   final bool manual;
 
+  /// The most the notes take before they scroll by themselves, as before.
+  static const double notesMaxHeight = 280;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
 
-    return SizedBox(
-      width: 520,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(l10n.updateYouHave(running)),
-          const SizedBox(height: BifrostSpace.s16),
-          Text(l10n.updateWhatsNew, style: theme.textTheme.titleSmall),
-          const SizedBox(height: BifrostSpace.s4),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 280),
-            child: SingleChildScrollView(
-              child: MarkdownBody(data: release.notes),
-            ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l10n.updateYouHave(running)),
+        const SizedBox(height: BifrostSpace.s16),
+        SectionHeading(l10n.updateWhatsNew),
+        const SizedBox(height: BifrostSpace.s4),
+        // The notes bring their own bounded height: the dialog lays its
+        // content out with unbounded height and scrolls it as a whole.
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: notesMaxHeight),
+          child: SingleChildScrollView(
+            child: MarkdownBody(data: release.notes),
           ),
-          if (manual) ...[
-            const SizedBox(height: BifrostSpace.s16),
-            Text(l10n.updateManual),
-          ],
+        ),
+        if (manual) ...[
+          const SizedBox(height: BifrostSpace.s16),
+          Text(l10n.updateManual),
         ],
-      ),
+      ],
     );
   }
 }
@@ -270,7 +287,14 @@ class _InstallingState extends ConsumerState<_Installing> {
     }
   }
 
+  // Not a failure: plain information, an info glyph beside words in the
+  // dialog's text colour.
   @override
-  Widget build(BuildContext context) =>
-      AlertDialog(content: Text(AppLocalizations.of(context).updateInstalling));
+  Widget build(BuildContext context) => AlertDialog(
+    content: IconBesideText(
+      text: AppLocalizations.of(context).updateInstalling,
+      icon: Icons.info_outline,
+      colour: BifrostColors.of(context).info,
+    ),
+  );
 }
