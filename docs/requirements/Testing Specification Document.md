@@ -230,15 +230,30 @@ Golden files are used for the key screens in both themes. They are regenerated
 deliberately and reviewed in the pull request like any other change — a golden
 updated without being looked at is worse than no golden.
 
-**They are compared on Linux only**, which is what CI runs them on. Goldens
-that draw text are pictures of one renderer: two operating systems do not
-rasterize the same glyph outlines identically, and measurement on both CI legs
-puts that disagreement at 3.1-4.7% of the image — against a tolerance of 0.5%,
-which is deliberately far too small to hide a control that moved. Pinning the
-typeface fixed the larger, layout half of the problem and could not fix this
-half. So one platform is canonical rather than the tolerance being widened to
-the point where these files stop catching anything. A developer on Windows runs
-every other test; regenerating goldens there produces files CI then rejects.
+**Linux holds the reference.** Goldens that draw text are pictures of one
+renderer: two operating systems do not rasterize the same glyph outlines
+identically, and measurement on both CI legs puts that disagreement at 3.1-4.7%
+of the image on text-heavy goldens — against a tolerance of 0.5%, which is
+deliberately far too small to hide a control that moved. Pinning the typeface
+fixed the larger, layout half of the problem and could not fix this half. So one
+platform is canonical rather than the tolerance being widened to the point where
+these files stop catching anything: the goldens are regenerated on Linux, in the
+image CI's `test` check runs in ([`yggdrasil.yml`](../../yggdrasil.yml)) or a
+container that draws the same bytes, and the Windows leg compares against those
+files within the same tolerance. Where Windows genuinely draws one differently,
+a `.windows.png` variant beside it is Windows' own reference:
+`--update-goldens` on Windows writes that variant and never the Linux file
+(`test/flutter_test_config.dart`), so a variant can only be made on Windows.
+
+**The theme's rule is held by tests.** `test/core/theme/` scans the source and
+measures the theme rather than relying on review: `no_color_literal_test.dart`
+fails on a color literal outside `lib/core/theme/`; `one_rule_test.dart` fails
+on a Material widget restyled where it is used or a theme overridden for a
+subtree, apart from the four exceptions it names with their reasons; and
+`contrast_test.dart` holds every color pair the application composes to WCAG AA
+in both themes (4.5:1 for text, 3:1 for an icon or a control's edge), so a
+screen that composes a new pair adds it there. A literal reached only in the
+dark theme's error state is caught as surely as one on the first screen.
 
 ### 7.2 Integration tests
 
