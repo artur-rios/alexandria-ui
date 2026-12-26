@@ -1343,10 +1343,18 @@ final List<Screen> screens = <Screen>[
     // saved: the form asks before the per-episode progress is replaced.
     open: (tester, mode) async {
       final world = World(mode);
+      // A record that reads as a real series, so the form's fields are not
+      // blank behind the question.
       world.catalog.details[_longVideo.uuid] = FileDetailsOutcome.read(
-        details: _details(
-          _longVideo,
-        ).copyWith(metadata: {'mediaKind': MediaKind.series.wireName}),
+        details: _details(_longVideo).copyWith(
+          metadata: {
+            VideoField.title.wireName:
+                'The Long Afternoon of a Quiet Summer Holiday',
+            VideoField.year.wireName: '2019',
+            VideoField.resolution.wireName: '1920x1080',
+            VideoField.mediaKind.wireName: MediaKind.series.wireName,
+          },
+        ),
       );
       await _detailsOf(tester, mode, _longVideo, world: world);
       await _tap(tester, find.text(_en.detailsEditMetadata));
