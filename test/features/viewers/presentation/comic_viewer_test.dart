@@ -1,5 +1,6 @@
 import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/theme/playback_colors.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
@@ -17,6 +18,7 @@ import '../../../support/fake_comic_gateway.dart';
 import '../../../support/fake_document_gateway.dart';
 import '../../../support/shell_harness.dart';
 import '../../../support/file_row.dart';
+import '../../../support/viewer_checks.dart';
 
 /// Reading a comic book (UC-23, FR-VW-03, FR-VW-07, FR-VW-08).
 void main() {
@@ -36,6 +38,7 @@ void main() {
     FakeReadingPositionStore? positions,
     Locale? locale,
     ThemeMode themeMode = ThemeMode.light,
+    Size size = const Size(1440, 1000),
     bool openIt = true,
   }) async {
     final file = aFile(
@@ -59,7 +62,7 @@ void main() {
     final container = await tester.pumpShell(
       locale: locale,
       themeMode: themeMode,
-      surfaceSize: const Size(1440, 1000),
+      surfaceSize: size,
       extraOverrides: <Override>[
         catalogGatewayProvider.overrideWithValue(catalog),
         comicGatewayProvider.overrideWithValue(archive),
@@ -376,6 +379,37 @@ void main() {
           );
         },
       );
+    }
+  });
+
+  group('drawn from Bifrost', () {
+    // Decision 6: the failure view is drawn on the black surround, in both
+    // themes, and is read there.
+    for (final (name, themeMode) in [
+      ('Light', ThemeMode.light),
+      ('Dark', ThemeMode.dark),
+    ]) {
+      testWidgets('GivenThe${name}Theme_WhenTheComicViewerFailsToOpen'
+          '_ThenItsFailureViewReachesAAOnTheSurround', (tester) async {
+        await open(
+          tester,
+          themeMode: themeMode,
+          comics: FakeComicGateway()
+            ..archiveFailure = ViewerFailure.missingOnDisk,
+        );
+
+        expectAAOnTheSurround(
+          tester.measureTheFailureViewOnTheSurround(
+            ComicViewerScreen,
+            message: messages(tester).viewerFileMissing,
+            rescan: messages(tester).detailsRescan,
+          ),
+        );
+        expect(
+          tester.groundOf(ComicViewerScreen),
+          PlaybackColors.standard.surround,
+        );
+      });
     }
   });
 }

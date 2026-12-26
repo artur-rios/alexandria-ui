@@ -189,7 +189,12 @@ class _Failed extends ConsumerWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Expanded(
-          child: ViewerFailureView(failure: failure, name: name),
+          child: ViewerFailureView(
+            failure: failure,
+            name: name,
+            // Drawn on the surround, which is black in both themes.
+            foreground: context.playbackColors.onSurround,
+          ),
         ),
         if (failure == ViewerFailure.unreadable && state.hasNext)
           Padding(

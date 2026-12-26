@@ -106,6 +106,8 @@ class ComicViewerScreen extends ConsumerWidget {
               ComicStage.failed => ViewerFailureView(
                 failure: state.failure ?? ViewerFailure.unreadable,
                 name: state.target?.name ?? '',
+                // Drawn on the surround, which is black in both themes.
+                foreground: context.playbackColors.onSurround,
               ),
               ComicStage.loading || ComicStage.open => const _Reader(),
             },

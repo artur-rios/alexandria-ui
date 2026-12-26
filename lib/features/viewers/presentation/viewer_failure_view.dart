@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
+import '../../shell/presentation/button_looks.dart';
 import '../domain/file_viewer.dart';
 
 /// What a viewer shows when it cannot present the file (FR-VW-08).
@@ -18,6 +19,7 @@ class ViewerFailureView extends ConsumerWidget {
   const ViewerFailureView({
     required this.failure,
     required this.name,
+    this.foreground,
     super.key,
   });
 
@@ -27,10 +29,17 @@ class ViewerFailureView extends ConsumerWidget {
   /// The file's name, for a message that names it.
   final String name;
 
+  /// The colour its icon, its words and its button are drawn in, when it is
+  /// drawn on a ground that is not the theme's: the comic and image viewers'
+  /// black surround passes its `onSurround` (Decision 6). Null draws it in
+  /// the theme's colours, on the page.
+  final Color? foreground;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final foreground = this.foreground;
 
     return Center(
       child: Padding(
@@ -38,11 +47,15 @@ class ViewerFailureView extends ConsumerWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(_icon, size: BifrostSpace.s32, color: theme.colorScheme.error),
+            Icon(
+              _icon,
+              size: BifrostSpace.s32,
+              color: foreground ?? theme.colorScheme.error,
+            ),
             const SizedBox(height: BifrostSpace.s16),
             Text(
               _message(l10n),
-              style: theme.textTheme.titleMedium,
+              style: theme.textTheme.titleMedium?.copyWith(color: foreground),
               textAlign: TextAlign.center,
             ),
 
@@ -52,6 +65,7 @@ class ViewerFailureView extends ConsumerWidget {
             if (failure == ViewerFailure.missingOnDisk) ...[
               const SizedBox(height: BifrostSpace.s24),
               OutlinedButton.icon(
+                style: foreground == null ? null : outlinedButtonIn(foreground),
                 onPressed: () => ref
                     .read(indexRunsControllerProvider.notifier)
                     .startRefresh(),

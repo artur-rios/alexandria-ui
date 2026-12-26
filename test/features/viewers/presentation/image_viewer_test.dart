@@ -1,5 +1,6 @@
 import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/theme/playback_colors.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_file.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
@@ -14,6 +15,7 @@ import 'package:riverpod/misc.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/shell_harness.dart';
 import '../../../support/file_row.dart';
+import '../../../support/viewer_checks.dart';
 
 /// Looking at an image (UC-24, FR-VW-04, FR-VW-07).
 void main() {
@@ -38,6 +40,7 @@ void main() {
     Set<String> missing = const {},
     Locale? locale,
     ThemeMode themeMode = ThemeMode.light,
+    Size size = const Size(1440, 1000),
     bool openIt = true,
   }) async {
     final files = listing ?? [first, second];
@@ -55,7 +58,7 @@ void main() {
     final container = await tester.pumpShell(
       locale: locale,
       themeMode: themeMode,
-      surfaceSize: const Size(1440, 1000),
+      surfaceSize: size,
       extraOverrides: <Override>[
         catalogGatewayProvider.overrideWithValue(catalog),
         // A file "on disk" is whatever this says it is, so AF-01 is reachable
@@ -323,6 +326,32 @@ void main() {
           );
         },
       );
+    }
+  });
+
+  group('drawn from Bifrost', () {
+    // Decision 6: the failure view is drawn on the black surround, in both
+    // themes, and is read there.
+    for (final (name, themeMode) in [
+      ('Light', ThemeMode.light),
+      ('Dark', ThemeMode.dark),
+    ]) {
+      testWidgets('GivenThe${name}Theme_WhenTheImageViewerFailsToOpen'
+          '_ThenItsFailureViewReachesAAOnTheSurround', (tester) async {
+        await open(tester, themeMode: themeMode, missing: {first.path});
+
+        expectAAOnTheSurround(
+          tester.measureTheFailureViewOnTheSurround(
+            ImageViewerScreen,
+            message: messages(tester).viewerFileMissing,
+            rescan: messages(tester).detailsRescan,
+          ),
+        );
+        expect(
+          tester.groundOf(ImageViewerScreen),
+          PlaybackColors.standard.surround,
+        );
+      });
     }
   });
 }
