@@ -12,6 +12,7 @@ import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/catalog/domain/music_metadata.dart';
+import 'package:alexandria_ui/features/catalog/domain/view_layout.dart';
 import 'package:alexandria_ui/features/catalog/presentation/file_details_view.dart';
 import 'package:alexandria_ui/features/catalog/presentation/file_tiles.dart';
 import 'package:alexandria_ui/features/indexing/domain/index_gateway.dart';
@@ -20,19 +21,24 @@ import 'package:alexandria_ui/features/libraries/application/library_view_prefer
 import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/libraries/domain/library_gateway.dart';
 import 'package:alexandria_ui/features/libraries/presentation/library_name_dialog.dart';
+import 'package:alexandria_ui/features/libraries/presentation/library_run_status.dart';
 import 'package:alexandria_ui/features/libraries/presentation/library_view.dart';
 import 'package:alexandria_ui/features/organization/presentation/bookmarks_view.dart';
+import 'package:alexandria_ui/features/playback/presentation/player_bar.dart';
 import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
 import 'package:alexandria_ui/features/shell/presentation/async_state_view.dart';
 import 'package:alexandria_ui/features/shell/presentation/confirmation_dialog.dart';
+import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
 import 'package:alexandria_ui/features/viewers/presentation/document_viewer_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/busy_shell.dart';
 import '../../../support/failing_settings_store.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_folder_picker.dart';
@@ -931,6 +937,311 @@ void main() {
         );
       },
     );
+  });
+
+  group('the header and the toolbar, drawn from Bifrost', () {
+    testWidgets(
+      'GivenALibrary_WhenItsHeaderIsDrawn_ThenTheNameIsTheHeadlineInTheTextColourAndTheTogglesAreOnItsRow',
+      (tester) async {
+        await open(tester);
+        final l10n = messages(tester);
+        final context = tester.element(find.byType(LibraryHeader));
+        final headline = Theme.of(context).textTheme.headlineSmall!;
+
+        final name = inHeader(find.text('Course'));
+        final drawn = tester
+            .widget<RichText>(
+              find.descendant(of: name, matching: find.byType(RichText)),
+            )
+            .text
+            .style!;
+        expect(drawn.fontSize, headline.fontSize);
+        expect(drawn.fontWeight, headline.fontWeight);
+        expect(drawn.color, BifrostColors.of(context).text);
+
+        // On the name's row, after it, in this order.
+        var after = tester.getRect(name).right;
+        for (final tooltip in [
+          l10n.libraryPin,
+          l10n.libraryFavoriteAdd,
+          l10n.libraryActions,
+        ]) {
+          final button = tester.getRect(inHeader(find.byTooltip(tooltip)));
+          expect(
+            button.center.dy,
+            closeTo(tester.getCenter(name).dy, 0.5),
+            reason: '$tooltip is on the name\'s row',
+          );
+          expect(button.left, greaterThanOrEqualTo(after), reason: tooltip);
+          after = button.right;
+        }
+      },
+    );
+
+    testWidgets(
+      'GivenAPinnedFavouriteLibrary_WhenItsTogglesAreDrawn_ThenEachSelectedOneIsToldByItsIconAsWellAsItsColour',
+      (tester) async {
+        await open(
+          tester,
+          gateway: FakeLibraryGateway(
+            libraries: const [
+              Library(
+                uuid: 'lib-1',
+                name: 'Course',
+                rootPath: '/media/course',
+                pinned: true,
+                favorite: true,
+              ),
+              films,
+            ],
+          ),
+        );
+        final l10n = messages(tester);
+
+        Color? glyphColour(Finder button) => tester
+            .widget<RichText>(
+              find.descendant(of: button, matching: find.byType(RichText)),
+            )
+            .text
+            .style
+            ?.color;
+
+        final actions = inHeader(find.byTooltip(l10n.libraryActions));
+        for (final (tooltip, selected, unselected) in [
+          (l10n.libraryUnpin, Icons.push_pin, Icons.push_pin_outlined),
+          (l10n.libraryFavoriteRemove, Icons.star, Icons.star_outline),
+        ]) {
+          final toggle = inHeader(find.byTooltip(tooltip));
+          final button = tester.widget<IconButton>(
+            find.ancestor(of: toggle, matching: find.byType(IconButton)),
+          );
+          expect(button.isSelected, isTrue, reason: tooltip);
+          expect(
+            find.descendant(of: toggle, matching: find.byIcon(selected)),
+            findsOneWidget,
+            reason: '$tooltip draws its selected icon',
+          );
+          expect(
+            find.descendant(of: toggle, matching: find.byIcon(unselected)),
+            findsNothing,
+            reason: '$tooltip draws no other',
+          );
+          expect(
+            glyphColour(toggle),
+            isNot(glyphColour(actions)),
+            reason: '$tooltip is coloured as selected too',
+          );
+        }
+      },
+    );
+
+    for (final (name, run) in [
+      (
+        'ThatFailed',
+        const IndexRun(
+          runId: 'r-failed',
+          root: '/media/course',
+          status: IndexRunStatus.failed,
+        ),
+      ),
+      (
+        'ThatCouldNotReadSomeFiles',
+        const IndexRun(
+          runId: 'r-failed',
+          root: '/media/course',
+          status: IndexRunStatus.complete,
+          counts: IndexRunCounts(scanned: 40, indexed: 38, failed: 2),
+        ),
+      ),
+    ]) {
+      testWidgets(
+        'GivenARun${name}_WhenTheLibrarysStatusIsDrawn_ThenItIsAnIconBesideItsWords',
+        (tester) async {
+          final opened = await open(
+            tester,
+            extraOverrides: [
+              indexGatewayProvider.overrideWithValue(
+                FakeIndexGateway()
+                  ..readOutcomes = [IndexRunOutcome.read(run: run)],
+              ),
+              runPollIntervalProvider.overrideWithValue(
+                const Duration(hours: 1),
+              ),
+            ],
+          );
+          await tester.runAsync(
+            () => opened.container
+                .read(indexRunsControllerProvider.notifier)
+                .follow('lib-1', run.runId),
+          );
+          await tester.pumpAndSettle();
+
+          final line = inHeader(
+            find.widgetWithText(
+              IconBesideText,
+              libraryRunOutcome(run, messages(tester)),
+            ),
+          );
+          expect(line, findsOneWidget);
+          final drawn = tester.widget<IconBesideText>(line);
+          expect(drawn.icon, Icons.error_outline);
+          expect(drawn.colour, isNull, reason: "a failure's line");
+        },
+      );
+    }
+
+    testWidgets(
+      'GivenAViewThatCouldNotBeSaved_WhenTheToolbarIsDrawn_ThenItsNoticeIsAnIconBesideItsWords',
+      (tester) async {
+        await open(tester, settings: FailingSettingsStore());
+
+        await tester.tap(find.byTooltip(messages(tester).layoutGrid));
+        await tester.pumpAndSettle();
+
+        final notice = inView(
+          find.widgetWithText(
+            IconBesideText,
+            messages(tester).libraryViewUnsaved,
+          ),
+        );
+        expect(notice, findsOneWidget);
+        final drawn = tester.widget<IconBesideText>(notice);
+        expect(drawn.icon, Icons.error_outline);
+        expect(drawn.colour, isNull, reason: "a failure's line");
+      },
+    );
+
+    testWidgets(
+      'GivenAChangeThatCannotBeSaved_WhenTheHeaderReportsIt_ThenItIsAToastAboveTheFooter',
+      (tester) async {
+        final opened = await open(
+          tester,
+          surfaceSize: Breakpoint.minimumWindowSize,
+          extraOverrides: busyShellOverrides(),
+        );
+        await tester.playATrack(opened.container);
+        await tester.startARun(opened.container);
+        opened.gateway.writeOutcomes.add(
+          const LibraryWrite.failed(
+            failure: Failure.disk(family: CoreStatusFamily.library, code: 6),
+          ),
+        );
+        final l10n = messages(tester);
+
+        await tester.tap(inHeader(find.byTooltip(l10n.libraryFavoriteAdd)));
+        await tester.pumpAndSettle();
+
+        final toast = find
+            .descendant(
+              of: find.byType(SnackBar),
+              matching: find.byType(Material),
+            )
+            .first;
+        expect(
+          find.descendant(
+            of: toast,
+            matching: find.text(l10n.libraryChangeNotSaved),
+          ),
+          findsOneWidget,
+        );
+        final footer = find
+            .ancestor(
+              of: find.byType(PlayerBar),
+              matching: find.byType(BifrostPanel),
+            )
+            .first;
+        expect(
+          tester.getRect(toast).bottom,
+          lessThanOrEqualTo(tester.getRect(footer).top),
+        );
+        expect(
+          tester.getSize(toast).width,
+          lessThanOrEqualTo(BifrostSizes.dialogMax),
+        );
+
+        opened.container.dispose();
+      },
+    );
+
+    const longName = Library(
+      uuid: 'lib-1',
+      name:
+          'The complete lectures of the autumn term, with every '
+          'recording, handout and reading list kept together',
+      rootPath: '/media/course',
+    );
+    for (final (given, library, scale, busy) in [
+      ('TextAtOneAndAHalfTimesItsSize', course, 1.5, false),
+      (
+        'TextAtOneAndAHalfTimesItsSizeAndANameLongEnoughToBeCut',
+        longName,
+        1.5,
+        false,
+      ),
+      // The tightest room there is: the footer at its tallest.
+      (
+        'MusicARunAndTextAtTwiceItsSizeAndANameLongEnoughToBeCut',
+        longName,
+        2.0,
+        true,
+      ),
+    ]) {
+      testWidgets(
+        'GivenTheMinimumWindowWith$given'
+        '_WhenALibraryIsOpen_ThenTheHeaderTheBreadcrumbsAndTheToolbarDoNotOverflow',
+        (tester) async {
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          final opened = await open(
+            tester,
+            surfaceSize: Breakpoint.minimumWindowSize,
+            gateway: FakeLibraryGateway(libraries: [library, films]),
+            settings: FailingSettingsStore(),
+            extraOverrides: busy ? busyShellOverrides() : const [],
+            levels: {
+              '': level('', folders: ['term-1'], files: [syllabus]),
+              'term-1': level('term-1', folders: ['week-1']),
+              'term-1/week-1': level('term-1/week-1', files: [lecture]),
+            },
+          );
+          if (busy) {
+            await tester.playATrack(opened.container);
+            await tester.startARun(opened.container);
+          }
+          await tester.tap(inView(find.text('term-1')));
+          await tester.pumpAndSettle();
+          await tester.tap(inView(find.text('week-1')));
+          await tester.pumpAndSettle();
+          // Both notices: the detailed list substituted, and not saved.
+          await tester.tap(find.byTooltip(messages(tester).layoutDetailedList));
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(find.text(messages(tester).layoutSubstituted), findsOneWidget);
+          expect(
+            find.text(messages(tester).libraryViewUnsaved),
+            findsOneWidget,
+          );
+          final view = tester.getRect(find.byType(LibraryView));
+          for (final part in [
+            find.byType(LibraryHeader),
+            find.byType(LibraryBreadcrumbs),
+            find.byType(SegmentedButton<ViewLayout>),
+          ]) {
+            final rect = tester.getRect(part);
+            expect(rect.left, greaterThanOrEqualTo(view.left));
+            expect(rect.right, lessThanOrEqualTo(view.right));
+          }
+          // The listing keeps room of its own under them.
+          expect(
+            tester.getSize(inView(find.byType(Scrollable)).last).height,
+            greaterThan(0),
+          );
+
+          if (busy) opened.container.dispose();
+        },
+      );
+    }
   });
 
   group('the areas that are not a library', () {

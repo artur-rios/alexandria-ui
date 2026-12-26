@@ -11,6 +11,7 @@ import '../../indexing/domain/index_run.dart';
 import '../../indexing/presentation/run_failures_screen.dart';
 import '../../lifecycle/presentation/missing_files_screen.dart';
 import '../../shell/presentation/confirmation_dialog.dart';
+import '../../shell/presentation/icon_beside_text.dart';
 import '../domain/library.dart';
 
 /// What [library]'s index run is doing, under its row (libraries-only design
@@ -62,25 +63,20 @@ class LibraryRunStatus extends ConsumerWidget {
     if (followed == null) return const SizedBox.shrink();
 
     final failed = followed.counts?.failed ?? 0;
+    final outcome = libraryRunOutcome(followed, l10n);
 
     return _line(theme, [
-      if (failed > 0) ...[
-        Icon(
-          Icons.warning_amber_outlined,
-          size: 18,
-          color: theme.colorScheme.error,
-        ),
-        const SizedBox(width: BifrostSpace.s4),
-      ],
       Expanded(
-        child: Text(
-          libraryRunOutcome(followed, l10n),
-          style: failed > 0
-              ? theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                )
-              : theme.textTheme.bodySmall,
-        ),
+        // A run that did not finish, or left files out, is a failure said in
+        // a line: its icon beside its words, so colour does not carry it
+        // alone.
+        child: _isFailure(followed)
+            ? IconBesideText.error(
+                outcome,
+                style: theme.textTheme.bodySmall,
+                iconSize: BifrostSpace.s16,
+              )
+            : Text(outcome, style: theme.textTheme.bodySmall),
       ),
       // Which files, not just how many: those files are on disk and in no
       // listing, and this is the one place they are named (core FR-FC-42).
@@ -159,6 +155,19 @@ Widget _line(ThemeData theme, List<Widget> children) => Padding(
   ),
   child: Row(children: children),
 );
+
+/// Whether [run] settled as a failure: it did not finish, or it could not
+/// read some of the files, as [libraryRunOutcome] says.
+bool _isFailure(IndexRun run) {
+  final counts = run.counts;
+
+  return switch (run.status) {
+    IndexRunStatus.failed => true,
+    IndexRunStatus.paused ||
+    IndexRunStatus.cancelled => (counts?.failed ?? 0) > 0,
+    _ => counts == null || counts.failed > 0,
+  };
+}
 
 /// What a settled library run did, in a sentence.
 String libraryRunOutcome(IndexRun run, AppLocalizations l10n) {

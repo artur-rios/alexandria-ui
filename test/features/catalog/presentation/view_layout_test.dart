@@ -9,7 +9,9 @@ import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/libraries/domain/library_gateway.dart';
 import 'package:alexandria_ui/features/libraries/presentation/library_view.dart';
 import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
+import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -180,6 +182,42 @@ void main() {
       // the name — it is simply not drawn.
       expect(find.text('/home/owner/videos/Interstellar.mp4'), findsNothing);
     });
+
+    testWidgets(
+      'GivenASubstitutedLayout_WhenTheToolbarIsDrawn_ThenItsNoticeIsMutedWithAnInformationIcon',
+      (tester) async {
+        await openListing(tester, surfaceSize: Breakpoint.minimumWindowSize);
+
+        await chooseLayout(tester, ViewLayout.detailedList);
+
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(ShellScreen)),
+        );
+        final notice = find.widgetWithText(
+          IconBesideText,
+          l10n.layoutSubstituted,
+        );
+        expect(notice, findsOneWidget);
+        final muted = BifrostColors.of(tester.element(notice)).muted;
+        final drawn = tester.widget<IconBesideText>(notice);
+        expect(drawn.icon, Icons.info_outline);
+        expect(drawn.colour, muted);
+        expect(
+          tester
+              .widget<RichText>(
+                find.descendant(
+                  of: find.text(l10n.layoutSubstituted),
+                  matching: find.byType(RichText),
+                ),
+              )
+              .text
+              .style
+              ?.color,
+          muted,
+          reason: 'the words are muted as well as the icon',
+        );
+      },
+    );
 
     testWidgets('GivenAFittingLayout_WhenDrawn_ThenNoSubstitutionIsClaimed', (
       tester,

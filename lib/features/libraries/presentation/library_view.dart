@@ -11,6 +11,7 @@ import '../../catalog/domain/view_layout.dart';
 import '../../catalog/presentation/catalog_search_view.dart';
 import '../../catalog/presentation/file_tiles.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/icon_beside_text.dart';
 import '../application/library_view_controller.dart';
 import '../domain/library.dart';
 import 'libraries_view.dart';
@@ -63,7 +64,13 @@ class LibraryView extends ConsumerWidget {
             builder: (context, constraints) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Toolbar(width: constraints.maxWidth),
+                _Toolbar(
+                  width: constraints.maxWidth,
+                  // The notices take at most a third of the room: with large
+                  // text in a short window they scroll rather than push the
+                  // listing out of the panel.
+                  noticesMax: constraints.maxHeight / 3,
+                ),
                 Expanded(
                   child: _Contents(
                     library: library,
@@ -143,16 +150,17 @@ class LibraryHeader extends ConsumerWidget {
   /// Waits for [change], and says so when the core refused it.
   ///
   /// The toggle shows what the core holds, so a refusal leaves it as it was;
-  /// the snackbar is what tells the owner the press was not ignored.
+  /// the toast is what tells the owner the press was not ignored.
   Future<void> _change(BuildContext context, Future<Failure?> change) async {
+    // The root navigator's context, taken before the wait: it outlives this
+    // header, which a rename or a removal may have rebuilt or taken away by
+    // the time the answer arrives, and it reaches the shell's messenger.
+    final host = Navigator.of(context, rootNavigator: true).context;
+    final message = AppLocalizations.of(context).libraryChangeNotSaved;
     final failure = await change;
-    if (failure == null || !context.mounted) return;
+    if (failure == null || !host.mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(AppLocalizations.of(context).libraryChangeNotSaved),
-      ),
-    );
+    BifrostToast.show(host, message);
   }
 }
 
@@ -283,17 +291,47 @@ class LibraryBreadcrumbs extends ConsumerWidget {
 
 /// The type filter, the order and the layout, with what each has to say.
 class _Toolbar extends ConsumerWidget {
-  const _Toolbar({required this.width});
+  const _Toolbar({required this.width, required this.noticesMax});
 
   /// The width the files are drawn in, which is what a layout has to fit.
   final double width;
+
+  /// The most height its notices take before they scroll.
+  final double noticesMax;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final muted = BifrostColors.of(context).muted;
     final preferences = ref.watch(libraryViewPreferencesProvider);
     final controller = ref.read(libraryViewPreferencesProvider.notifier);
+
+    final notices = [
+      // UC-10 AF-01: the chosen layout does not fit, so the closest one that
+      // does is drawn and the substitution is said out loud rather than
+      // columns being quietly clipped.
+      if (preferences.layout.isSubstitutedAt(width))
+        _Notice(
+          IconBesideText(
+            text: l10n.layoutSubstituted,
+            icon: Icons.info_outline,
+            colour: muted,
+            style: theme.textTheme.bodySmall?.copyWith(color: muted),
+            iconSize: BifrostSpace.s16,
+          ),
+        ),
+
+      // UC-10 AF-02: it applied, it was not saved, and the owner is told.
+      if (preferences.lastChangeUnsaved)
+        _Notice(
+          IconBesideText.error(
+            l10n.libraryViewUnsaved,
+            style: theme.textTheme.bodySmall,
+            iconSize: BifrostSpace.s16,
+          ),
+        ),
+    ];
 
     return Padding(
       padding: const EdgeInsets.only(bottom: BifrostSpace.s8),
@@ -384,18 +422,18 @@ class _Toolbar extends ConsumerWidget {
             ],
           ),
 
-          // UC-10 AF-01: the chosen layout does not fit, so the closest one
-          // that does is drawn and the substitution is said out loud rather
-          // than columns being quietly clipped.
-          if (preferences.layout.isSubstitutedAt(width))
-            _Notice(
-              l10n.layoutSubstituted,
-              color: theme.colorScheme.onSurfaceVariant,
+          if (notices.isNotEmpty)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: noticesMax),
+              child: SingleChildScrollView(
+                // Never the page's primary scroll: the listing is.
+                primary: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: notices,
+                ),
+              ),
             ),
-
-          // UC-10 AF-02: it applied, it was not saved, and the owner is told.
-          if (preferences.lastChangeUnsaved)
-            _Notice(l10n.libraryViewUnsaved, color: theme.colorScheme.error),
         ],
       ),
     );
@@ -424,20 +462,17 @@ class _RadioEntry extends StatelessWidget {
   );
 }
 
+/// A line under the toolbar: what the layout or the view's choice has to
+/// say, with its icon.
 class _Notice extends StatelessWidget {
-  const _Notice(this.text, {required this.color});
+  const _Notice(this.line);
 
-  final String text;
-  final Color color;
+  final IconBesideText line;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: BifrostSpace.s4),
-    child: Text(
-      text,
-      textAlign: TextAlign.right,
-      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
-    ),
+    child: line,
   );
 }
 
