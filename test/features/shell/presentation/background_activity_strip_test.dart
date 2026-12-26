@@ -10,6 +10,7 @@ import 'package:alexandria_ui/features/indexing/domain/run_priority.dart';
 import 'package:alexandria_ui/features/libraries/application/libraries_controller.dart';
 import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/libraries/presentation/libraries_view.dart';
+import 'package:alexandria_ui/features/playback/presentation/player_bar.dart';
 import 'package:alexandria_ui/features/shell/presentation/background_activity_strip.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
 import 'package:bifrost_ui/bifrost_ui.dart';
@@ -19,9 +20,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/busy_shell.dart';
 import '../../../support/dialog_page_checks.dart';
 import '../../../support/fake_index_gateway.dart';
 import '../../../support/fake_library_gateway.dart';
+import '../../../support/in_memory_settings_store.dart';
 import '../../../support/shell_harness.dart';
 
 /// The strip that reports whatever the core is indexing, from anywhere in the
@@ -770,17 +773,23 @@ void main() {
       },
     );
 
-    // Decision 5: the row stays forty pixels and its icon controls
-    // thirty-two, whatever it reports; every other control fits the row.
-    for (final (state, runs, justFinished) in [
-      ('ARun', [processingRun], null),
-      ('APausedRun', [pausedRun], null),
-      ('SeveralRuns', [processingRun, secondRun], null),
-      ('AFailedOutcome', <IndexRun>[], failedRun),
-      ('ACompletedOutcome', <IndexRun>[], completedRun),
+    // Decision 5: the row stays forty pixels. A run's two icon controls
+    // (pause or resume, and cancel) are given 32 px, which their compact
+    // density draws at 24, in the theme's padded target cut to the row (40
+    // across), as they were before the redesign. The other rows have none,
+    // and their one text button, when they have it, fits the row.
+    for (final (state, runs, justFinished, icons, texts) in [
+      ('ARun', [processingRun], null, 2, 0),
+      ('APausedRun', [pausedRun], null, 2, 0),
+      ('SeveralRuns', [processingRun, secondRun], null, 0, 1),
+      ('AFailedOutcome', <IndexRun>[], failedRun, 0, 1),
+      ('ACompletedOutcome', <IndexRun>[], completedRun, 0, 0),
     ]) {
       testWidgets(
-        'Given${state}_WhenDrawn_ThenTheRowIs40HighAndItsControlsAre32',
+        icons > 0
+            ? 'Given${state}_WhenDrawn_ThenTheRowIs40High'
+                  'AndItsTwoControlsAreConstrainedTo32DrawnAt24AndTake40'
+            : 'Given${state}_WhenDrawn_ThenTheRowIs40HighAndEveryControlFitsIt',
         (tester) async {
           atTheMinimumWindow(tester);
           await pumpStrip(
@@ -799,18 +808,30 @@ void main() {
             of: find.byType(BackgroundActivityStrip),
             matching: finder,
           );
-          // An icon control is drawn thirty-two pixels square; the theme's
-          // padded target around it is clipped to the row.
-          for (final control in inStrip(find.byType(IconButton)).evaluate()) {
+          final controls = inStrip(find.byType(IconButton));
+          expect(controls, findsNWidgets(icons));
+          expect(inStrip(find.byType(TextButton)), findsNWidgets(texts));
+          for (final control in controls.evaluate()) {
+            final button = control.widget as IconButton;
+            expect(
+              button.constraints,
+              const BoxConstraints.tightFor(
+                width: BackgroundActivityStrip.controlExtent,
+                height: BackgroundActivityStrip.controlExtent,
+              ),
+            );
+            expect(button.visualDensity, VisualDensity.compact);
             final drawn = find
                 .descendant(
-                  of: find.byWidget(control.widget),
+                  of: find.byWidget(button),
                   matching: find.byType(Material),
                 )
                 .first;
+            expect(tester.getSize(drawn), const Size.square(24));
             expect(
-              tester.getSize(drawn),
-              const Size.square(BackgroundActivityStrip.controlExtent),
+              tester.getSize(find.byWidget(button)),
+              const Size.square(BackgroundActivityStrip.expandedHeight),
+              reason: 'its footprint in the row',
             );
           }
           for (final control in inStrip(
@@ -890,6 +911,48 @@ void main() {
             await tester.pump(const Duration(seconds: 5));
             await tester.pumpAndSettle();
           }
+        });
+      }
+
+      // Where the owner sees it: in the shell's footer at the minimum
+      // window, under a song playing, narrower than the window.
+      for (final (state, run) in [
+        ('ARunIsReported', busyRun),
+        ('ALongNamedRunIsReported', longNamedRun),
+      ]) {
+        testWidgets('GivenTextAt${given}ItsSize'
+            '_When${state}UnderASongInTheShellsFooterAtTheMinimumWindow'
+            '_ThenTheStripsRowDoesNotOverflow', (tester) async {
+          scaleTheText(tester, scale);
+          final container = await tester.pumpShell(
+            surfaceSize: const Size(1024, 640),
+            settings: InMemorySettingsStore(rechecksAtStartup: false),
+            extraOverrides: busyShellOverrides(),
+          );
+          await tester.playATrack(container);
+          final index =
+              container.read(indexGatewayProvider) as FakeIndexGateway;
+          index.activeRunsOutcome = ActiveRunsOutcome.read(runs: [run]);
+          await container.read(activeRunsControllerProvider.notifier).refresh();
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          final strip = tester.getRect(find.byType(BackgroundActivityStrip));
+          expect(strip.height, BackgroundActivityStrip.expandedHeight);
+          expect(strip.width, lessThan(1024), reason: 'inside the footer');
+          expect(
+            strip.top,
+            greaterThanOrEqualTo(tester.getRect(find.byType(PlayerBar)).bottom),
+          );
+          expect(
+            find.descendant(
+              of: find.byType(BackgroundActivityStrip),
+              matching: find.byType(LinearProgressIndicator),
+            ),
+            findsOneWidget,
+          );
+
+          container.dispose();
         });
       }
     }

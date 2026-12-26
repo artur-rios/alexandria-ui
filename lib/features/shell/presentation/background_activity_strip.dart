@@ -49,12 +49,14 @@ class BackgroundActivityStrip extends ConsumerStatefulWidget {
   /// operating.
   static const double expandedHeight = 40;
 
-  /// The side of each of the row's icon controls (pause, resume, cancel),
-  /// in logical pixels.
+  /// The side each of the row's icon controls (pause, resume, cancel) is
+  /// given, in logical pixels.
   ///
   /// Under Bifrost's 48-pixel target, which is a rule for touch: this is a
-  /// pointer's row (Decision 5). The theme's padded target around each is
-  /// cut to the row's [expandedHeight].
+  /// pointer's row (Decision 5). The controls' compact density draws them
+  /// 8 px smaller (24 px), and the theme's padded target around each, 40 px
+  /// at that density, is as high as the row's [expandedHeight]: each takes
+  /// 40 px of the row's width.
   static const double controlExtent = 32;
 
   @override
@@ -620,8 +622,9 @@ class _PriorityButton extends StatelessWidget {
   }
 }
 
-/// One of the row's icon buttons, drawn
-/// [BackgroundActivityStrip.controlExtent] square in a forty-pixel row.
+/// One of the row's icon buttons, given
+/// [BackgroundActivityStrip.controlExtent] square at compact density in a
+/// forty-pixel row.
 ///
 /// Bifrost's 48-pixel target is a rule for touch, which the strip has no room
 /// for (Decision 5).
@@ -642,6 +645,7 @@ class _Control extends StatelessWidget {
     icon: Icon(icon),
     iconSize: 18,
     padding: EdgeInsets.zero,
+    visualDensity: VisualDensity.compact,
     constraints: const BoxConstraints.tightFor(
       width: BackgroundActivityStrip.controlExtent,
       height: BackgroundActivityStrip.controlExtent,
@@ -680,9 +684,12 @@ class _Words extends StatelessWidget {
 }
 
 /// A row's progress line beside its words: the line takes whatever the words
-/// leave, and words that would need more than half the room (larger text, a
-/// long translation) are cut with an ellipsis there rather than pushing the
-/// row's controls out of it.
+/// leave, and words that would need more than half the room are cut with an
+/// ellipsis there rather than pushing the row's controls out of it.
+///
+/// The cap holds at every text size: larger text reaches it first, but a
+/// long translation is cut at the normal size too, wherever it needs more
+/// than half the room.
 class _ProgressAndWords extends StatelessWidget {
   const _ProgressAndWords({
     required this.progress,
