@@ -1,5 +1,6 @@
 import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/theme/app_theme.dart';
 import 'package:alexandria_ui/features/indexing/application/active_runs_controller.dart';
 import 'package:alexandria_ui/features/indexing/application/active_runs_state.dart';
 import 'package:alexandria_ui/features/indexing/domain/index_gateway.dart';
@@ -11,6 +12,7 @@ import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/libraries/presentation/libraries_view.dart';
 import 'package:alexandria_ui/features/shell/presentation/background_activity_strip.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -94,6 +96,8 @@ void main() {
     Map<String, List<RunSample>> samples = const {},
     RecordingActiveRunsController? controller,
     List<Override> extraOverrides = const [],
+    bool dividedFromAbove = false,
+    ThemeData? theme,
   }) async {
     final recording =
         controller ??
@@ -114,15 +118,16 @@ void main() {
           activeRunsControllerProvider.overrideWith(() => recording),
           ...extraOverrides,
         ],
-        child: const MaterialApp(
-          locale: Locale('en'),
+        child: MaterialApp(
+          theme: theme,
+          locale: const Locale('en'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: Column(
               children: [
-                Expanded(child: SizedBox.expand()),
-                BackgroundActivityStrip(),
+                const Expanded(child: SizedBox.expand()),
+                BackgroundActivityStrip(dividedFromAbove: dividedFromAbove),
               ],
             ),
           ),
@@ -674,6 +679,58 @@ void main() {
         expect(find.textContaining('Re-checking from the start'), findsNothing);
       },
     );
+  });
+
+  group('the line above it (Decision 16)', () {
+    /// The lines painted across the strip's top in the border colour.
+    Iterable<Rect> lines(WidgetTester tester) {
+      final border = BifrostColors.of(
+        tester.element(find.byType(BackgroundActivityStrip)),
+      ).border;
+      final strip = tester.getRect(find.byType(BackgroundActivityStrip));
+
+      return find
+          .descendant(
+            of: find.byType(BackgroundActivityStrip),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is DecoratedBox &&
+                  widget.decoration is BoxDecoration &&
+                  (widget.decoration as BoxDecoration).border?.top.color ==
+                      border &&
+                  (widget.decoration as BoxDecoration).border?.top.width == 1,
+            ),
+          )
+          .evaluate()
+          .map((element) {
+            final box = element.renderObject! as RenderBox;
+            return box.localToGlobal(Offset.zero) & box.size;
+          })
+          .where((rect) => rect.top == strip.top && rect.width == strip.width);
+    }
+
+    for (final (name, divided, count) in [
+      ('DividedFromAbove', true, 1),
+      ('NotDividedFromAbove', false, 0),
+    ]) {
+      testWidgets(
+        'Given${name}_WhenARunIsReported_ThenItsHeightStaysAndTheLineIs${divided ? 'Painted' : 'Not'}',
+        (tester) async {
+          await pumpStrip(
+            tester,
+            runs: [processingRun],
+            dividedFromAbove: divided,
+            theme: AppTheme.light,
+          );
+
+          expect(
+            tester.getSize(find.byType(BackgroundActivityStrip)).height,
+            BackgroundActivityStrip.expandedHeight,
+          );
+          expect(lines(tester), hasLength(count));
+        },
+      );
+    }
   });
 
   group('where the strip lives (FR-UX-01)', () {

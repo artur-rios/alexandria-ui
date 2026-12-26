@@ -25,8 +25,15 @@ import '../../libraries/presentation/libraries_view.dart';
 /// answer to a scan the owner just started, so a reflow is expected rather
 /// than surprising — and the animation is what makes it read as intentional.
 class BackgroundActivityStrip extends ConsumerStatefulWidget {
-  /// Creates the strip.
-  const BackgroundActivityStrip({super.key});
+  /// Creates the strip, with a line across its top when [dividedFromAbove].
+  const BackgroundActivityStrip({this.dividedFromAbove = false, super.key});
+
+  /// Whether something is shown above it in the same panel (the player bar),
+  /// from which a line in the border colour divides it while it reports.
+  ///
+  /// The line is painted inside the strip's row, so its height stays
+  /// [expandedHeight] either way.
+  final bool dividedFromAbove;
 
   /// The height the strip takes when there is nothing to report.
   ///
@@ -90,7 +97,6 @@ class _BackgroundActivityStripState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final state = ref.watch(activeRunsControllerProvider);
 
     // Both of these act on a *change* rather than on a frame, and neither
@@ -112,11 +118,25 @@ class _BackgroundActivityStripState
           : Semantics(
               container: true,
               label: l10n.activityBarLabel,
+              // No ground of its own: it is drawn in the shell's footer,
+              // whose surface its ink lands on.
               child: Material(
-                color: theme.colorScheme.surfaceContainerHigh,
+                type: MaterialType.transparency,
                 child: SizedBox(
                   height: BackgroundActivityStrip.expandedHeight,
-                  child: row,
+                  child: widget.dividedFromAbove
+                      ? DecoratedBox(
+                          position: DecorationPosition.foreground,
+                          decoration: BoxDecoration(
+                            border: Border(
+                              top: BorderSide(
+                                color: BifrostColors.of(context).border,
+                              ),
+                            ),
+                          ),
+                          child: row,
+                        )
+                      : row,
                 ),
               ),
             ),

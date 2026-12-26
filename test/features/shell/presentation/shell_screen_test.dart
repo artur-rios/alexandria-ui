@@ -114,6 +114,30 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// How many lines are painted across the whole top of the strip in the
+  /// border colour.
+  int linesAtopTheStrip(WidgetTester tester) {
+    final border = colorsOf(tester).border;
+    final strip = tester.getRect(find.byType(BackgroundActivityStrip));
+    final lines = find.descendant(
+      of: find.byType(BackgroundActivityStrip),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox &&
+            widget.decoration is BoxDecoration &&
+            (widget.decoration as BoxDecoration).border?.top.color == border &&
+            (widget.decoration as BoxDecoration).border?.top.width == 1,
+      ),
+    );
+
+    return lines.evaluate().where((element) {
+      final box = element.renderObject! as RenderBox;
+      final rect = box.localToGlobal(Offset.zero) & box.size;
+
+      return rect.top == strip.top && rect.width == strip.width;
+    }).length;
+  }
+
   group('the floating shell (Decision 1)', () {
     for (final (size, width) in [
       (Breakpoint.minimumWindowSize, 80.0),
@@ -214,6 +238,81 @@ void main() {
         },
       );
     }
+  });
+
+  group('the footer (Decisions 5 and 16)', () {
+    testWidgets(
+      'GivenMusicPlayingAndARunGoing_WhenTheShellIsDrawn_ThenTheFooterIsAThirdPanelAcrossBothWithTheBarAboveTheStrip',
+      (tester) async {
+        const size = Size(1280, 800);
+        final container = await pumpBusy(tester, surfaceSize: size);
+        await tester.playATrack(container);
+        await tester.startARun(container);
+
+        final footer = panelOf(find.byType(PlayerBar));
+        expect(
+          find.descendant(
+            of: footer,
+            matching: find.byType(BackgroundActivityStrip),
+          ),
+          findsOneWidget,
+        );
+        final rect = tester.getRect(footer);
+        expect(rect.left, menuPanel(tester).left);
+        expect(rect.right, pagePanel(tester).right);
+        expect(rect.top, pagePanel(tester).bottom + BifrostSizes.panelGap);
+        expect(rect.bottom, size.height - BifrostSizes.panelGap);
+
+        final bar = tester.getRect(find.byType(PlayerBar));
+        final strip = tester.getRect(find.byType(BackgroundActivityStrip));
+        expect(bar.bottom, lessThanOrEqualTo(strip.top));
+        expect(strip.height, BackgroundActivityStrip.expandedHeight);
+        expect(
+          find.descendant(
+            of: find.byType(PlayerBar),
+            matching: find.byType(Divider),
+          ),
+          findsNothing,
+          reason: 'the footer is a panel of its own: the bar draws no line',
+        );
+        expect(linesAtopTheStrip(tester), 1);
+
+        container.dispose();
+      },
+    );
+
+    testWidgets(
+      'GivenOnlyARunGoing_WhenTheShellIsDrawn_ThenNoLineIsPaintedAboveTheStrip',
+      (tester) async {
+        final container = await pumpBusy(tester);
+        await tester.startARun(container);
+
+        expect(
+          tester.getSize(find.byType(BackgroundActivityStrip)).height,
+          BackgroundActivityStrip.expandedHeight,
+        );
+        expect(linesAtopTheStrip(tester), 0);
+
+        container.dispose();
+      },
+    );
+
+    testWidgets(
+      'GivenNothingPlaying_WhenARunStartsAndEnds_ThenTheStripsStateIsBuiltOnce',
+      (tester) async {
+        final container = await pumpBusy(tester);
+        final strip = tester.state(find.byType(BackgroundActivityStrip));
+
+        await tester.startARun(container);
+        expect(tester.state(find.byType(BackgroundActivityStrip)), same(strip));
+
+        await tester.endTheRun(container);
+        expect(tester.state(find.byType(BackgroundActivityStrip)), same(strip));
+        expect(tester.getSize(find.byType(BackgroundActivityStrip)).height, 0);
+
+        container.dispose();
+      },
+    );
   });
 
   group('what a resize keeps (Decision 1)', () {

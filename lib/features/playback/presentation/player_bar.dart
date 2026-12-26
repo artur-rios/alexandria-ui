@@ -29,13 +29,14 @@ class PlayerBar extends ConsumerWidget {
     final controller = ref.read(audioPlaybackControllerProvider.notifier);
     final current = state.current;
 
+    // No ground and no line of its own: it is drawn in the shell's footer,
+    // a panel of its own, whose surface its ink lands on.
     return Material(
-      color: theme.colorScheme.surfaceContainer,
+      type: MaterialType.transparency,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Divider(height: 1, thickness: 1),
           if (state.failure != null)
             _Notice(
               message: l10n.playerNothingPlayable,

@@ -34,6 +34,11 @@ class ShellScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final destination = ref.watch(shellControllerProvider);
     final width = MediaQuery.sizeOf(context).width;
+    // Only whether a track is loaded, not every tick of its position: the
+    // line between the player bar and the strip shows while both do.
+    final playing = ref.watch(
+      audioPlaybackControllerProvider.select((state) => state.isLoaded),
+    );
 
     return BifrostScaffold.withNavigation(
       // Bifrost's classes with a floor (Decision 15): the window is never
@@ -49,15 +54,15 @@ class ShellScreen extends ConsumerWidget {
       // Always there, so that the strip's timers and the way both animate in
       // survive what they show; neither takes any height with nothing to
       // show, and the shell then leaves no gap for them.
-      footer: const Column(
+      footer: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // The music playing, under whatever the owner is browsing
           // (libraries-only design §6).
-          PlayerBar(),
+          const PlayerBar(),
           // FR-LB-15: whatever the core is indexing, below everything else.
-          BackgroundActivityStrip(),
+          BackgroundActivityStrip(dividedFromAbove: playing),
         ],
       ),
     );
