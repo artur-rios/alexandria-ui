@@ -156,21 +156,9 @@ class _MissingTile extends ConsumerWidget {
   /// and one small line more where [marked], when any row of the list
   /// carries the unregistered-folder mark. So the list keeps one height,
   /// and a list with no mark is not taller for it.
-  static double heightIn(BuildContext context, {required bool marked}) {
-    final two = TwoLineRow.heightIn(context);
-    if (!marked) return two;
-
-    final small = ListTileTheme.of(context).subtitleTextStyle;
-    assert(
-      small?.fontSize != null && small?.height != null,
-      'A row is measured from the theme\'s text styles, which Bifrost gives '
-      'a size and a line height: $small',
-    );
-
-    return two +
-        MediaQuery.textScalerOf(context).scale(small!.fontSize!) *
-            small.height!;
-  }
+  static double heightIn(BuildContext context, {required bool marked}) =>
+      TwoLineRow.heightIn(context) +
+      (marked ? TwoLineRow.smallLineIn(context) : 0);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

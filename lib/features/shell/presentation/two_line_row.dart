@@ -69,29 +69,35 @@ class TwoLineRow extends StatelessWidget {
   /// then the taller of the two. A row of another shape in the same list (a
   /// folder among files) is drawn at it too.
   static double heightIn(BuildContext context, {bool beside = false}) {
-    final scaler = MediaQuery.textScalerOf(context);
-    final tile = ListTileTheme.of(context);
+    final name = _lineIn(context, ListTileTheme.of(context).titleTextStyle);
+    final small = smallLineIn(context);
 
-    // The height of a line of [style] at the text's size. Bifrost's styles
-    // carry their size and their line height; nothing is guessed for a
-    // style that would not.
-    double lineOf(TextStyle? style) {
-      assert(
-        style?.fontSize != null && style?.height != null,
-        'A row is measured from the theme\'s text styles, which Bifrost '
-        'gives a size and a line height: $style',
-      );
-
-      return scaler.scale(style!.fontSize!) * style.height!;
-    }
-
-    final name = math.max(
-      lineOf(tile.titleTextStyle),
-      beside ? lineOf(_smallStyle(context)) : 0,
+    return math.max(
+      height,
+      math.max(name, beside ? small : 0) + small + 2 * BifrostSpace.s8,
     );
-    final line = lineOf(tile.subtitleTextStyle);
+  }
 
-    return math.max(height, name + line + 2 * BifrostSpace.s8);
+  /// The height one line of a row's small style (its [line], the words
+  /// [beside] its name) takes in [context], at the text's size there.
+  ///
+  /// The measure a row of another shape in the same list adds a small line
+  /// of its own by.
+  static double smallLineIn(BuildContext context) =>
+      _lineIn(context, ListTileTheme.of(context).subtitleTextStyle);
+
+  /// The height of a line of [style] at the text's size in [context].
+  /// Bifrost's styles carry their size and their line height; nothing is
+  /// guessed for a style that would not.
+  static double _lineIn(BuildContext context, TextStyle? style) {
+    assert(
+      style?.fontSize != null && style?.height != null,
+      'A row is measured from the theme\'s text styles, which Bifrost '
+      'gives a size and a line height: $style',
+    );
+
+    return MediaQuery.textScalerOf(context).scale(style!.fontSize!) *
+        style.height!;
   }
 
   /// The small style, muted: the line's and the words beside the name.

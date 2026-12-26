@@ -93,6 +93,36 @@ void main() {
     },
   );
 
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('GivenTextAt${scale}x_WhenTheSmallLineIsMeasured'
+        '_ThenItIsTheSmallStylesLineAtThatSizeAndARowHoldsIt', (tester) async {
+      await pump(tester, [row('Short', line: 'A line')], scale: scale);
+      final context = tester.element(find.byType(ListTile));
+      final small = ListTileTheme.of(context).subtitleTextStyle!;
+      final title = ListTileTheme.of(context).titleTextStyle!;
+
+      expect(
+        TwoLineRow.smallLineIn(context),
+        scale * small.fontSize! * small.height!,
+      );
+      // The row is built on it: a name's line over a small line.
+      expect(
+        TwoLineRow.heightIn(context),
+        [
+          TwoLineRow.height,
+          scale * title.fontSize! * title.height! +
+              TwoLineRow.smallLineIn(context) +
+              2 * BifrostSpace.s8,
+        ].reduce((a, b) => a > b ? a : b),
+      );
+      // And it is the drawn line's height.
+      expect(
+        tester.getSize(find.text('A line')).height,
+        TwoLineRow.smallLineIn(context),
+      );
+    });
+  }
+
   testWidgets(
     'GivenALongNameALineAndWordsBeside_WhenDrawn_ThenEachIsOneLineCutWithAnEllipsis',
     (tester) async {

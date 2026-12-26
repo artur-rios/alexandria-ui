@@ -17,6 +17,7 @@ import '../application/watch_progress_editor.dart';
 import '../application/watchlists_controller.dart';
 import '../domain/counted_progress.dart';
 import '../domain/watchlist.dart';
+import 'tracked_list_card.dart';
 
 /// The watchlists screen (UC-29, FR-TR-01 … FR-TR-04).
 ///
@@ -188,46 +189,19 @@ class _WatchlistTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
 
-    return Card(
-      child: ExpansionTile(
-        // Closed, a list is a name over its count, drawn as a two-line row
-        // draws them (one column, not a title over a subtitle, whose
-        // baselines Material spaces apart) and at its height whatever the
-        // name: every card of the list is one height, and a long name is
-        // cut.
-        minTileHeight: TwoLineRow.heightIn(context),
-        // Closed, no border: Material's default is two clear lines, which
-        // would make the card two pixels taller than the row it holds.
-        collapsedShape: const Border(),
-        title: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(watchlist.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text(
-              l10n.watchlistItemCount(watchlist.items.length),
-              style: ListTileTheme.of(context).subtitleTextStyle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-        trailing: IconButton(
-          tooltip: l10n.watchlistDelete,
-          icon: const Icon(Icons.delete_outline),
-          onPressed: () => unawaited(_delete(context, ref)),
-        ),
-        children: [
-          if (watchlist.items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(BifrostSpace.s16),
-              child: Text(l10n.watchlistEmpty),
-            )
-          else
-            for (final item in watchlist.items)
-              _ItemTile(watchlist: watchlist, progress: item),
-        ],
+    return TrackedListCard(
+      name: watchlist.name,
+      count: l10n.watchlistItemCount(watchlist.items.length),
+      trailing: IconButton(
+        tooltip: l10n.watchlistDelete,
+        icon: const Icon(Icons.delete_outline),
+        onPressed: () => unawaited(_delete(context, ref)),
       ),
+      empty: l10n.watchlistEmpty,
+      items: [
+        for (final item in watchlist.items)
+          _ItemTile(watchlist: watchlist, progress: item),
+      ],
     );
   }
 
