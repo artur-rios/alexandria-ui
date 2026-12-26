@@ -274,6 +274,9 @@ class _LibraryEntry extends ConsumerWidget {
 const double _indicatorWidth = 56;
 const double _indicatorHeight = 32;
 
+/// The size of the pin in a pinned library's badge.
+const double _pinBadgeSize = 10;
+
 /// One entry of the panel, laid out for its [tier], drawn as Bifrost's rail
 /// and sidebar draw a destination (Decision 23).
 ///
@@ -342,7 +345,7 @@ class _PanelEntry extends StatelessWidget {
       glyph = Badge(
         label: Icon(
           Icons.push_pin,
-          size: 10,
+          size: _pinBadgeSize,
           color: theme.badgeTheme.textColor,
           semanticLabel: pinned,
         ),

@@ -306,6 +306,10 @@ class _BackgroundActivityStripState
   }
 }
 
+/// The widest a run's name is drawn in its row, cut with an ellipsis past
+/// it: the progress and its words take the rest.
+const double _runNameMaxWidth = 220;
+
 /// The one outstanding run: what it is doing, how far it has got, and the
 /// controls for it (FR-LB-13, FR-LB-16, FR-LB-18 / core FR-FC-28, FR-FC-31,
 /// FR-FC-34).
@@ -362,7 +366,7 @@ class _RunRow extends ConsumerWidget {
         ),
         const SizedBox(width: BifrostSpace.s8),
         ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 220),
+          constraints: const BoxConstraints(maxWidth: _runNameMaxWidth),
           child: Text(
             _runName(l10n, run, _libraryNames(ref)),
             style: theme.textTheme.bodySmall,
@@ -622,6 +626,9 @@ class _PriorityButton extends StatelessWidget {
   }
 }
 
+/// The size of the glyph in each of the row's icon buttons.
+const double _controlIconSize = 18;
+
 /// One of the row's icon buttons, given
 /// [BackgroundActivityStrip.controlExtent] square at compact density in a
 /// forty-pixel row.
@@ -643,7 +650,7 @@ class _Control extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     tooltip: tooltip,
     icon: Icon(icon),
-    iconSize: 18,
+    iconSize: _controlIconSize,
     padding: EdgeInsets.zero,
     visualDensity: VisualDensity.compact,
     constraints: const BoxConstraints.tightFor(
