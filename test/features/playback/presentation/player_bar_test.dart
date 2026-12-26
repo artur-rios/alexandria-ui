@@ -20,9 +20,9 @@ import 'package:riverpod/misc.dart';
 
 import '../../../support/dialog_page_checks.dart';
 import '../../../support/fake_catalog_gateway.dart';
-import '../../../support/fake_comic_gateway.dart';
 import '../../../support/fake_media_player.dart';
 import '../../../support/fake_playback.dart';
+import '../../../support/images.dart';
 import '../../../support/in_memory_settings_store.dart';
 import '../../../support/shell_harness.dart';
 import '../../../support/viewer_checks.dart';
@@ -180,10 +180,7 @@ void main() {
     testWidgets(
       'GivenASongPlaying_WhenTheBarIsDrawn_ThenItsCoverIs48SquareWithBifrostsCoverCorner',
       (tester) async {
-        await openMusic(
-          tester,
-          covers: {'first': FakeComicGateway.onePixelPng},
-        );
+        await openMusic(tester, covers: {'first': onePixelPng});
         await play(tester, 'First');
 
         expect(inBar(find.byType(Image)), findsOneWidget);
