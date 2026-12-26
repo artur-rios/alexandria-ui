@@ -800,6 +800,16 @@ class World {
 
 const String _failedRunId = 'run-failed';
 
+/// A run of the Media library that finished with two files it could not
+/// read: the ones [World]'s index names for [_failedRunId].
+const IndexRun _unreadableRun = IndexRun(
+  runId: _failedRunId,
+  root: '/home/owner/Media',
+  libraryUuid: 'lib-media',
+  status: IndexRunStatus.complete,
+  counts: IndexRunCounts(scanned: 40, indexed: 38, failed: 2),
+);
+
 const IndexRun _runningRun = IndexRun(
   runId: 'run-music',
   root: '/home/owner/Music',
@@ -1206,6 +1216,26 @@ final List<Screen> screens = <Screen>[
     expects: [_en.libraryEmptyRoot],
   ),
   Screen(
+    'library-run-unreadable',
+    // The header's run line, with the button that names the files under its
+    // words.
+    open: (tester, mode) async {
+      final world = World(mode);
+      world.index.readOutcomes = [
+        const IndexRunOutcome.read(run: _unreadableRun),
+      ];
+      await _inMedia(tester, mode, world: world);
+      await tester.runAsync(
+        () => world
+            .read(indexRunsControllerProvider.notifier)
+            .follow(_media.uuid, _failedRunId),
+      );
+      await _settle(tester);
+      return world;
+    },
+    expects: [_en.libraryRunFailedCount(2), _en.runFailuresOpen],
+  ),
+  Screen(
     'library-menu',
     open: (tester, mode) async {
       final world = await _shell(tester, mode);
@@ -1339,15 +1369,7 @@ final List<Screen> screens = <Screen>[
     open: (tester, mode) async {
       final world = World(mode);
       world.index.readOutcomes = [
-        IndexRunOutcome.read(
-          run: IndexRun(
-            runId: _failedRunId,
-            root: _media.rootPath,
-            libraryUuid: _media.uuid,
-            status: IndexRunStatus.complete,
-            counts: const IndexRunCounts(scanned: 40, indexed: 38, failed: 2),
-          ),
-        ),
+        const IndexRunOutcome.read(run: _unreadableRun),
       ];
       await _tool(tester, mode, _en.libraryMenuManage, world: world);
       await tester.runAsync(
