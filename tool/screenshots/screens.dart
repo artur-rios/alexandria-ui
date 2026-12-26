@@ -29,6 +29,7 @@ import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/catalog/domain/music_metadata.dart';
 import 'package:alexandria_ui/features/catalog/domain/view_layout.dart';
 import 'package:alexandria_ui/features/catalog/presentation/catalog_search_view.dart';
+import 'package:alexandria_ui/features/catalog/presentation/file_tiles.dart';
 import 'package:alexandria_ui/features/catalog/presentation/music_display_name.dart';
 import 'package:alexandria_ui/features/editing/presentation/text_editor_screen.dart';
 import 'package:alexandria_ui/features/indexing/domain/index_gateway.dart';
@@ -100,6 +101,7 @@ class Screen {
     this.name, {
     required this.open,
     required this.expects,
+    this.expectsAt,
     this.measure,
     this.platformTheme = false,
   });
@@ -112,9 +114,15 @@ class Screen {
 
   /// What the screen shows only in its state, each looked for in the window
   /// once the screen is open: a [String] is a text (or part of one), an
-  /// [IconData] an icon, a [Type] a widget. A capture without one of them
-  /// fails, so a wrong state is never drawn as if it were the screen.
+  /// [IconData] an icon, a [Type] a widget, a [Finder] what it finds. A
+  /// capture without one of them fails, so a wrong state is never drawn as if
+  /// it were the screen.
   final List<Object> expects;
+
+  /// What the screen shows only at a window this many pixels wide, looked
+  /// for as [expects] are: what depends on the width, such as the layout a
+  /// listing is drawn in.
+  final List<Object> Function(double width)? expectsAt;
 
   /// What the screen measures, written to `measures.txt` (light theme only).
   final Measure? measure;
@@ -449,13 +457,28 @@ class _PaintedComics extends FakeComicGateway {
 
 // --- The world ---------------------------------------------------------------
 
+/// Where the images are painted: one fixed name under the temporary
+/// directory, because their path is on screen (the detailed list, the file's
+/// details) and a random one would make two runs differ by more than the look.
+final String _picturesFolder = '${Directory.systemTemp.path}/alexandria_shots';
+
+/// [_picturesFolder], emptied of what an earlier screen or an interrupted
+/// run left there.
+Directory _freshPicturesFolder() {
+  final folder = Directory(_picturesFolder);
+  if (folder.existsSync()) folder.deleteSync(recursive: true);
+  return folder..createSync(recursive: true);
+}
+
 /// The fakes one screen runs over, and the container they are bound in.
 class World {
   /// Creates the world the fixture describes, its preferences stored with
   /// the theme [mode]; [empty] is a first launch: no library, no file.
   World(this.mode, {bool empty = false, this.failingSettings = false})
-    : folder = Directory.systemTemp.createTempSync('alexandria_shots') {
-    addTearDown(() => folder.deleteSync(recursive: true));
+    : folder = _freshPicturesFolder() {
+    addTearDown(() {
+      if (folder.existsSync()) folder.deleteSync(recursive: true);
+    });
     for (final index in [1, 2]) {
       File(
         '${folder.path}/${_image(folder.path, index).name}',
@@ -584,7 +607,8 @@ class World {
   /// Whether the settings refuse every write.
   final bool failingSettings;
 
-  /// A folder of the run's own, where the images are painted.
+  /// The folder the images are painted into: [_picturesFolder], made afresh
+  /// for each screen.
   final Directory folder;
 
   /// Every file of the Media library, in the catalog too.
@@ -1066,6 +1090,13 @@ List<String> _measureShell(WidgetTester tester, Size window) {
   ];
 }
 
+/// A file's row of the listing: the detailed list's, with the path beside
+/// the name, or the plain list's.
+Finder _fileRow({required bool detailed}) => find.byWidgetPredicate(
+  (widget) => widget is FileRow && widget.detailed == detailed,
+  description: detailed ? 'a detailed file row' : 'a plain file row',
+);
+
 // --- The screens --------------------------------------------------------------
 
 /// The screens, each at three widths and in both themes.
@@ -1155,11 +1186,18 @@ final List<Screen> screens = <Screen>[
     open: (tester, mode) =>
         _inMedia(tester, mode, layout: ViewLayout.detailedList),
     expects: [_media.name, 'Documents'],
+    // At 1024 the listing is under the detailed list's 900 px floor (895 px
+    // in the old shell, 896 in Bifrost's), so the plain list is drawn and the
+    // notice says so; from 1280 the rows carry their paths.
+    expectsAt: (width) => width < 1280
+        ? [_en.layoutSubstituted, _fileRow(detailed: false)]
+        : [_fileRow(detailed: true), '${_media.rootPath}/'],
   ),
   Screen(
     'library-grid',
     open: (tester, mode) => _inMedia(tester, mode, layout: ViewLayout.grid),
-    expects: [_media.name, 'Documents'],
+    // The grid has no floor: its file cards at every width.
+    expects: [_media.name, 'Documents', FileTile],
   ),
   Screen(
     'library-empty',
@@ -1543,21 +1581,28 @@ Future<void> openScreen(
 
 /// The expectations of [screen] that the window does not show as it is
 /// about to be drawn.
-List<String> missingFromWindow(WidgetTester tester, Screen screen) => <String>[
-  for (final expected in screen.expects)
-    if (!_finder(
-      expected,
-    ).evaluate().any((element) => isInWindow(tester, element)))
-      '$expected',
-];
+List<String> missingFromWindow(WidgetTester tester, Screen screen) {
+  final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+  return <String>[
+    for (final expected in [
+      ...screen.expects,
+      ...?screen.expectsAt?.call(width),
+    ])
+      if (!_finder(
+        expected,
+      ).evaluate().any((element) => isInWindow(tester, element)))
+        '$expected',
+  ];
+}
 
 Finder _finder(Object expected) => switch (expected) {
   final String text => find.textContaining(text, findRichText: true),
   final IconData icon => find.byIcon(icon),
   final Type type => find.byType(type),
+  final Finder finder => finder,
   _ => throw ArgumentError.value(
     expected,
     'expected',
-    'a String, an IconData or a Type',
+    'a String, an IconData, a Type or a Finder',
   ),
 };
