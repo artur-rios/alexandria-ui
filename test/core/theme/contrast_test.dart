@@ -99,6 +99,11 @@ final List<(String, String, Color Function(ThemeData theme))> _surfaces = [
   ('background', 'the page', (theme) => _bifrost(theme).background),
   ('surface', 'a dialog or menu in dark', (theme) => _bifrost(theme).surface),
   ('container', 'a fill on a card', (theme) => _bifrost(theme).container),
+  (
+    'card',
+    "a card: Home's favourites, the bookmark form",
+    (theme) => theme.cardTheme.color!,
+  ),
 ];
 
 /// Every colour pair the application composes reaches WCAG AA in both themes

@@ -2,6 +2,7 @@ import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/failures/core_status.dart';
 import 'package:alexandria_ui/core/failures/failure.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/theme/breakpoints.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/catalog/presentation/catalog_search_view.dart';
 import 'package:alexandria_ui/features/catalog/presentation/home_dashboard.dart';
@@ -12,8 +13,12 @@ import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/libraries/domain/library_gateway.dart';
 import 'package:alexandria_ui/features/libraries/presentation/libraries_view.dart';
 import 'package:alexandria_ui/features/libraries/presentation/library_run_status.dart';
+import 'package:alexandria_ui/features/shell/presentation/async_state_view.dart';
 import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
 import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
+import 'package:alexandria_ui/features/shell/presentation/section_heading.dart';
+import 'package:alexandria_ui/features/shell/presentation/shell_empty_view.dart';
+import 'package:alexandria_ui/features/shell/presentation/shell_menu_bar.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
 import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -499,6 +504,239 @@ void main() {
     await openHome(tester, gateway: gateway, size: const Size(1024, 640));
 
     expect(tester.takeException(), isNull);
+  });
+
+  group('drawn from Bifrost', () {
+    /// The page's title, drawn in the shell's bar.
+    Finder barTitle(WidgetTester tester) => find.descendant(
+      of: find.byType(ShellMenuBar),
+      matching: find.text(l10nOf(tester).destinationHome),
+    );
+
+    /// The page's panel, which the content runs to the bottom of.
+    Finder pagePanel() => find
+        .ancestor(
+          of: find.byType(ShellContentArea),
+          matching: find.byType(BifrostPanel),
+        )
+        .first;
+
+    FakeLibraryGateway full({int favorites = 2}) => FakeLibraryGateway(
+      libraries: [
+        for (var i = 0; i < favorites; i++)
+          library('Library ${i.toString().padLeft(2, '0')}', favorite: true),
+        library('Other'),
+      ],
+    )..statsOutcome = statsOf(libraries: favorites + 1);
+
+    testWidgets(
+      'GivenFavouritesAndStatistics_WhenHomeIsDrawn_ThenBothHeadingsAreSectionHeadings',
+      (tester) async {
+        await openHome(tester, gateway: full());
+        final l10n = l10nOf(tester);
+
+        for (final title in [l10n.homeFavorites, l10n.homeStatistics]) {
+          final heading = inHome(find.widgetWithText(SectionHeading, title));
+          expect(heading, findsOneWidget, reason: title);
+          final drawn = tester.widget<RichText>(
+            find.descendant(of: heading, matching: find.byType(RichText)),
+          );
+          final theme = Theme.of(tester.element(heading));
+          expect(
+            drawn.text.style?.color,
+            BifrostColors.of(tester.element(heading)).text,
+          );
+          expect(
+            drawn.text.style?.fontSize,
+            theme.textTheme.titleMedium?.fontSize,
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'GivenTheFirstRun_WhenHomeIsDrawn_ThenItIsTheOneSentenceEmptyViewWithTheAddLibraryAction',
+      (tester) async {
+        await openHome(tester);
+        final l10n = l10nOf(tester);
+
+        final view = inHome(find.byType(ShellEmptyView));
+        expect(view, findsOneWidget);
+        final drawn = tester.widget<ShellEmptyView>(view);
+        expect(drawn.message, l10n.catalogEmptyFirstRun);
+        expect(drawn.icon, Icons.auto_awesome_outlined);
+        expect(
+          find.descendant(
+            of: view,
+            matching: find.widgetWithText(FilledButton, l10n.libraryAdd),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.ancestor(of: view, matching: find.byType(ShellStateScroll)),
+          findsOneWidget,
+        );
+        expect(find.byType(BifrostEmptyState), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'GivenNoFavourites_WhenHomeIsDrawn_ThenTheHintIsMutedBodyText',
+      (tester) async {
+        await openHome(
+          tester,
+          gateway: FakeLibraryGateway(libraries: [library('Films')]),
+        );
+        final l10n = l10nOf(tester);
+
+        for (final line in [l10n.homeFavoritesNone, l10n.homeFavoritesHint]) {
+          final text = inHome(find.text(line));
+          final drawn = tester.widget<RichText>(
+            find.descendant(of: text, matching: find.byType(RichText)),
+          );
+          final context = tester.element(text);
+          expect(drawn.text.style?.color, BifrostColors.of(context).muted);
+          expect(
+            drawn.text.style?.fontSize,
+            Theme.of(context).textTheme.bodyMedium?.fontSize,
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'GivenSixFavouritesAtTheMinimumWindow_WhenDrawn_ThenTheCardsWrapAndEachIs280Wide',
+      (tester) async {
+        await openHome(
+          tester,
+          gateway: full(favorites: 6),
+          size: Breakpoint.minimumWindowSize,
+        );
+
+        final cards = inHome(find.byType(Card));
+        expect(cards, findsNWidgets(6));
+        final rects = [for (var i = 0; i < 6; i++) tester.getRect(cards.at(i))];
+        for (final rect in rects) {
+          expect(rect.width, 280);
+        }
+        final rows = {for (final rect in rects) rect.top}.toList()..sort();
+        expect(rows.length, greaterThan(1), reason: 'the cards wrap');
+        // The gaps are the wrap's own: a card in Bifrost's theme has none.
+        expect(rects[1].left - rects[0].right, BifrostSpace.s16);
+        final second = rects.firstWhere((rect) => rect.top == rows[1]);
+        expect(second.top - rects[0].bottom, BifrostSpace.s16);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'GivenTotals_WhenHomeIsDrawn_ThenEveryStatisticsRowKeepsItsKeyAndOneHeight',
+      (tester) async {
+        await openHome(
+          tester,
+          gateway: FakeLibraryGateway(libraries: [library('a')])
+            ..statsOutcome = statsOf(
+              libraries: 1,
+              counts: {FileType.video: 1234567, FileType.image: 3},
+            ),
+        );
+
+        final heights = {
+          for (final type in FileType.values)
+            tester
+                .getSize(
+                  inHome(find.byKey(ValueKey('home-stat-${type.wireName}'))),
+                )
+                .height,
+        };
+        expect(heights, hasLength(1));
+        final statistics = find.ancestor(
+          of: inHome(
+            find.byKey(ValueKey('home-stat-${FileType.video.wireName}')),
+          ),
+          matching: find.byType(Column),
+        );
+        expect(
+          tester.getSize(statistics.first).width,
+          lessThanOrEqualTo(360),
+          reason: 'the statistics stay capped at their 360 px',
+        );
+      },
+    );
+
+    for (final (tier, size) in [
+      ('Icons', Breakpoint.minimumWindowSize),
+      ('Labels', const Size(1280, 800)),
+      ('Wide', const Size(1700, 1000)),
+    ]) {
+      testWidgets(
+        'GivenThe${tier}Tier_WhenHomeIsDrawn_ThenTheFirstHeadingStartsWhereTheBarsTitleDoes',
+        (tester) async {
+          await openHome(tester, gateway: full(), size: size);
+
+          expect(
+            tester
+                .getTopLeft(inHome(find.text(l10nOf(tester).homeFavorites)))
+                .dx,
+            tester.getTopLeft(barTitle(tester)).dx,
+          );
+        },
+      );
+    }
+
+    testWidgets(
+      'GivenHomeScrolledToItsEnd_WhenDrawn_ThenTheLastRowEnds24PixelsAboveThePanelsEdge',
+      (tester) async {
+        await openHome(
+          tester,
+          gateway: full(favorites: 9),
+          size: Breakpoint.minimumWindowSize,
+        );
+
+        final home = tester.state<ScrollableState>(
+          inHome(find.byType(Scrollable)).first,
+        );
+        expect(home.position.maxScrollExtent, greaterThan(0));
+        home.position.jumpTo(home.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+
+        final last = inHome(
+          find.byKey(ValueKey('home-stat-${FileType.values.last.wireName}')),
+        );
+        expect(
+          tester.getRect(pagePanel()).bottom - tester.getRect(last).bottom,
+          BifrostSpace.s24,
+        );
+      },
+    );
+
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (state, gateway) in [
+        ('Full', () => full(favorites: 9)),
+        ('TheFirstRun', FakeLibraryGateway.new),
+        (
+          'WithoutFavourites',
+          () => FakeLibraryGateway(libraries: [library('a')]),
+        ),
+      ]) {
+        testWidgets(
+          'GivenTheMinimumWindowWithTextAt${given}ItsSize_WhenHome${state}IsDrawn_ThenNothingOverflows',
+          (tester) async {
+            tester.platformDispatcher.textScaleFactorTestValue = scale;
+            addTearDown(
+              tester.platformDispatcher.clearTextScaleFactorTestValue,
+            );
+            await openHome(
+              tester,
+              gateway: gateway(),
+              size: Breakpoint.minimumWindowSize,
+            );
+
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
+    }
   });
 
   group('both themes', () {
