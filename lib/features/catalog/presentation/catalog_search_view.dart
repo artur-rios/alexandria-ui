@@ -278,6 +278,7 @@ class _Highlighted extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final range = highlightRange(text, term);
+    final accent = BifrostColors.of(context).accent;
 
     // Matched on its path rather than its name: there is nothing in the name
     // to mark, and inventing a mark would point at the wrong thing.
@@ -289,13 +290,15 @@ class _Highlighted extends StatelessWidget {
       TextSpan(
         children: [
           TextSpan(text: text.substring(0, range.start)),
-          // Bold as well as in the accent, so the mark is not told by colour
-          // alone.
+          // Underlined as well as in the accent, so the mark is not told by
+          // colour alone. Not bold: the name is drawn in the list tile's
+          // title style, which is bold already.
           TextSpan(
             text: text.substring(range.start, range.end),
             style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: BifrostColors.of(context).accent,
+              color: accent,
+              decoration: TextDecoration.underline,
+              decorationColor: accent,
             ),
           ),
           TextSpan(text: text.substring(range.end)),

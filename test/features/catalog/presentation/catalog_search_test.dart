@@ -548,26 +548,47 @@ void main() {
       },
     );
 
-    testWidgets('GivenAMatch_WhenItsRowIsDrawn_ThenTheTermIsBoldInTheAccent', (
-      tester,
-    ) async {
-      await searchAcross(tester, listings: aLibrary(), term: 'blue');
+    testWidgets(
+      'GivenAMatch_WhenItsRowIsDrawn_ThenTheTermIsUnderlinedInTheAccent',
+      (tester) async {
+        await searchAcross(tester, listings: aLibrary(), term: 'blue');
 
-      final drawn = tester
-          .widgetList<RichText>(inResults(find.byType(RichText)))
-          .singleWhere((text) => text.text.toPlainText() == 'blue.png');
-      final marked = <TextSpan>[];
-      drawn.text.visitChildren((span) {
-        if (span is TextSpan && span.text == 'blue') marked.add(span);
-        return true;
-      });
-      expect(marked, hasLength(1));
-      final accent = BifrostColors.of(
-        tester.element(find.byWidget(drawn)),
-      ).accent;
-      expect(marked.single.style?.fontWeight, FontWeight.bold);
-      expect(marked.single.style?.color, accent);
-    });
+        final drawn = tester
+            .widgetList<RichText>(inResults(find.byType(RichText)))
+            .singleWhere((text) => text.text.toPlainText() == 'blue.png');
+
+        // Each run of words with the style it is drawn in: its own merged
+        // over every span's above it, down from the row's.
+        final runs = <String, TextStyle>{};
+        void walk(InlineSpan span, TextStyle inherited) {
+          final style = inherited.merge(span.style);
+          if (span is TextSpan) {
+            if (span.text case final String text when text.isNotEmpty) {
+              runs[text] = style;
+            }
+            for (final child in span.children ?? const <InlineSpan>[]) {
+              walk(child, style);
+            }
+          }
+        }
+
+        walk(drawn.text, const TextStyle());
+        expect(runs.keys, ['blue', '.png']);
+
+        final accent = BifrostColors.of(
+          tester.element(find.byWidget(drawn)),
+        ).accent;
+        final term = runs['blue']!;
+        final rest = runs['.png']!;
+        // Marked by its shape as well as its colour: the name is already
+        // bold, so weight could not tell the term apart.
+        expect(term.decoration, TextDecoration.underline);
+        expect(term.decorationColor, accent);
+        expect(term.color, accent);
+        expect(rest.decoration ?? TextDecoration.none, TextDecoration.none);
+        expect(rest.color, isNot(accent));
+      },
+    );
 
     for (final (given, listings, term, icon, offersALibrary) in [
       ('NoMatch', aLibrary(), 'reggae', Icons.search_off_outlined, false),
