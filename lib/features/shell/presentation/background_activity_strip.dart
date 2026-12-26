@@ -124,19 +124,23 @@ class _BackgroundActivityStripState
                 type: MaterialType.transparency,
                 child: SizedBox(
                   height: BackgroundActivityStrip.expandedHeight,
-                  child: widget.dividedFromAbove
-                      ? DecoratedBox(
-                          position: DecorationPosition.foreground,
-                          decoration: BoxDecoration(
-                            border: Border(
+                  // Always the box, with or without its line: swapping the
+                  // row in and out of it would rebuild the row, and lose the
+                  // hover, the ink and the focus on its controls, whenever a
+                  // track loads or unloads.
+                  child: DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: BoxDecoration(
+                      border: widget.dividedFromAbove
+                          ? Border(
                               top: BorderSide(
                                 color: BifrostColors.of(context).border,
                               ),
-                            ),
-                          ),
-                          child: row,
-                        )
-                      : row,
+                            )
+                          : null,
+                    ),
+                    child: row,
+                  ),
                 ),
               ),
             ),

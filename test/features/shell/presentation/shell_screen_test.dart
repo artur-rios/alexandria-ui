@@ -313,6 +313,39 @@ void main() {
         container.dispose();
       },
     );
+
+    // The line above the strip comes and goes with the music: the row under
+    // it, and whatever the owner was doing with its controls, stays.
+    testWidgets(
+      'GivenARunReportedAndTheStopButtonFocused_WhenATrackLoads_ThenTheButtonKeepsItsStateAndFocus',
+      (tester) async {
+        final container = await pumpBusy(tester);
+        await tester.startARun(container);
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(ShellScreen)),
+        );
+        final stop = find.descendant(
+          of: find.byType(BackgroundActivityStrip),
+          matching: find.byTooltip(l10n.activityCancel),
+        );
+        Finder glyph() =>
+            find.descendant(of: stop, matching: find.byType(Icon));
+
+        final button = tester.state(stop);
+        final focus = Focus.of(tester.element(glyph()));
+        focus.requestFocus();
+        await tester.pump();
+        expect(focus.hasPrimaryFocus, isTrue);
+
+        await tester.playATrack(container);
+        expect(linesAtopTheStrip(tester), 1, reason: 'the line is drawn');
+        expect(tester.state(stop), same(button));
+        expect(Focus.of(tester.element(glyph())), same(focus));
+        expect(focus.hasPrimaryFocus, isTrue);
+
+        container.dispose();
+      },
+    );
   });
 
   group('what a resize keeps (Decision 1)', () {
