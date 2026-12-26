@@ -9,6 +9,10 @@ import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../../shell/presentation/async_state_view.dart';
 import '../../shell/presentation/confirmation_dialog.dart';
+import '../../shell/presentation/dialog_page.dart';
+import '../../shell/presentation/icon_beside_text.dart';
+import '../../shell/presentation/shell_empty_view.dart';
+import '../../shell/presentation/two_line_row.dart';
 import '../application/watch_progress_editor.dart';
 import '../application/watchlists_controller.dart';
 import '../domain/counted_progress.dart';
@@ -34,39 +38,41 @@ class WatchlistsScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final watchlists = ref.watch(watchlistsControllerProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.watchlistsTitle),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          tooltip: l10n.preferencesClose,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+    return DialogPage(
+      title: Text(l10n.watchlistsTitle),
+      leading: IconButton(
+        icon: const Icon(Icons.close),
+        tooltip: l10n.preferencesClose,
+        onPressed: () => Navigator.of(context).pop(),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(BifrostSpace.s24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const _CreateField(),
-            const _Notice(),
-            const SizedBox(height: BifrostSpace.s16),
-            Expanded(
-              child: AsyncStateView(
-                value: watchlists,
-                onRetry: ref.read(watchlistsControllerProvider.notifier).reload,
-                isEmpty: (watchlists) => watchlists.isEmpty,
-                emptyBuilder: (context) =>
-                    Center(child: Text(l10n.watchlistsNone)),
-                builder: (context, watchlists) => ListView.builder(
-                  itemCount: watchlists.length,
-                  itemBuilder: (context, index) =>
-                      _WatchlistTile(watchlist: watchlists[index]),
-                ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _CreateField(),
+          const _Notice(),
+          const SizedBox(height: BifrostSpace.s16),
+          Expanded(
+            child: AsyncStateView(
+              value: watchlists,
+              onRetry: ref.read(watchlistsControllerProvider.notifier).reload,
+              isEmpty: (watchlists) => watchlists.isEmpty,
+              emptyBuilder: (context) => ShellStateScroll(
+                child: ShellEmptyView(message: l10n.watchlistsNone),
+              ),
+              // The cards stand apart by the list's own gap (Bifrost's cards
+              // have no margin), and the list ends with its last gap: the
+              // page runs to the window's edge.
+              builder: (context, watchlists) => ListView.separated(
+                padding: const EdgeInsets.only(bottom: BifrostSpace.s24),
+                itemCount: watchlists.length,
+                separatorBuilder: (context, index) =>
+                    const SizedBox(height: BifrostSpace.s8),
+                itemBuilder: (context, index) =>
+                    _WatchlistTile(watchlist: watchlists[index]),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -140,7 +146,6 @@ class _Notice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final state = ref.watch(watchlistsFormProvider);
     if (state.notice == WatchlistNotice.none) return const SizedBox.shrink();
 
@@ -157,11 +162,10 @@ class _Notice extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: IconBesideText.error(
               message,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+              style: Theme.of(context).textTheme.bodySmall,
+              iconSize: BifrostSpace.s16,
             ),
           ),
           TextButton(
@@ -186,8 +190,28 @@ class _WatchlistTile extends ConsumerWidget {
 
     return Card(
       child: ExpansionTile(
-        title: Text(watchlist.name),
-        subtitle: Text(l10n.watchlistItemCount(watchlist.items.length)),
+        // Closed, a list is a name over its count, drawn as a two-line row
+        // draws them (one column, not a title over a subtitle, whose
+        // baselines Material spaces apart) and at its height whatever the
+        // name: every card of the list is one height, and a long name is
+        // cut.
+        minTileHeight: TwoLineRow.heightIn(context),
+        // Closed, no border: Material's default is two clear lines, which
+        // would make the card two pixels taller than the row it holds.
+        collapsedShape: const Border(),
+        title: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(watchlist.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(
+              l10n.watchlistItemCount(watchlist.items.length),
+              style: ListTileTheme.of(context).subtitleTextStyle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
         trailing: IconButton(
           tooltip: l10n.watchlistDelete,
           icon: const Icon(Icons.delete_outline),
@@ -241,13 +265,16 @@ class _ItemTile extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListTile(
-          dense: true,
+        TwoLineRow(
           leading: const Icon(Icons.movie_outlined),
           // The name comes from the catalog; a watchlist carries only the uuid
           // the core tracks the video by.
-          title: Text(video?.name ?? progress.videoUuid),
-          subtitle: Text(_progressLabel(l10n, video?.isSeries ?? false)),
+          name: Text(
+            video?.name ?? progress.videoUuid,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          line: _progressLabel(l10n, video?.isSeries ?? false),
           onTap: () =>
               ref.read(watchProgressEditorProvider.notifier).open(progress),
           trailing: IconButton(
@@ -418,11 +445,10 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
           // change.
           if (state.rejection case final rejection?) ...[
             const SizedBox(height: BifrostSpace.s8),
-            Text(
+            IconBesideText.error(
               rejection.localizedMessage(l10n),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+              style: theme.textTheme.bodySmall,
+              iconSize: BifrostSpace.s16,
             ),
           ],
 

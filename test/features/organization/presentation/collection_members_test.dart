@@ -3,17 +3,21 @@ import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/failures/core_status.dart';
 import 'package:alexandria_ui/core/failures/failure.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/theme/breakpoints.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/organization/domain/bookmark.dart';
 import 'package:alexandria_ui/features/organization/domain/collection.dart';
 import 'package:alexandria_ui/features/organization/domain/collection_gateway.dart';
 import 'package:alexandria_ui/features/organization/presentation/collections_screen.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:alexandria_ui/features/shell/presentation/two_line_row.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
 import '../../../support/fake_bookmarks.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_collection_gateway.dart';
@@ -45,6 +49,7 @@ void main() {
     CollectionMembers? membersOutcome,
     Locale? locale,
     ThemeMode themeMode = ThemeMode.light,
+    Size size = const Size(1440, 1000),
   }) async {
     final gateway = FakeCollectionGateway(collections: [collection])
       ..membersOutcome = membersOutcome
@@ -54,7 +59,7 @@ void main() {
     final container = await tester.pumpShell(
       locale: locale,
       themeMode: themeMode,
-      surfaceSize: const Size(1440, 1000),
+      surfaceSize: size,
       extraOverrides: <Override>[
         collectionGatewayProvider.overrideWithValue(gateway),
         catalogGatewayProvider.overrideWithValue(
@@ -363,6 +368,142 @@ void main() {
           );
         },
       );
+    }
+  });
+
+  group('drawn from Bifrost', () {
+    /// Members named from short to long.
+    List<CollectionMember> mixed(int count) => [
+      for (var i = 0; i < count; i++)
+        CollectionMember(
+          uuid: 'f-$i',
+          name: i.isEven
+              ? 'Film ${i.toString().padLeft(2, '0')}.mkv'
+              : 'A member whose name is long enough to be cut at the end of '
+                    'its row, number ${i.toString().padLeft(2, '0')}.mkv',
+        ),
+    ];
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('GivenMembersWithLongAndShortNames_WhenListed'
+          '_ThenEveryRowHasOneHeight (text at ${scale}x)', (tester) async {
+        scaleTheText(tester, scale);
+        await openCollection(
+          tester,
+          membership: mixed(2),
+          size: Breakpoint.minimumWindowSize,
+        );
+
+        final rows = inScreen(find.byType(ListTile));
+        tester.expectOneHeight(rows, count: 2);
+        expect(
+          tester.getSize(rows.first).height,
+          TwoLineRow.heightIn(tester.element(rows.first)),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('GivenNoMembers_WhenDrawn_ThenItIsTheOneSentenceEmptyView', (
+      tester,
+    ) async {
+      await openCollection(tester);
+
+      tester.expectTheOneSentenceEmptyView(
+        CollectionsScreen,
+        messages(tester).collectionEmpty,
+      );
+    });
+
+    testWidgets(
+      'GivenMembersScrolledToTheirEnd_WhenDrawn_ThenTheLastRowEnds24PixelsAboveTheBodysEdge',
+      (tester) async {
+        final members = mixed(20);
+        await openCollection(
+          tester,
+          membership: members,
+          size: Breakpoint.minimumWindowSize,
+        );
+
+        await tester.expectTheLastRowEnds24PixelsAboveTheBody(
+          CollectionsScreen,
+          find
+              .ancestor(
+                of: inScreen(find.text(members.last.name)),
+                matching: find.byType(ListTile),
+              )
+              .first,
+        );
+      },
+    );
+
+    testWidgets(
+      'GivenAnItemTheCoreRefused_WhenTheReportIsDrawn_ThenItsLineIsAnIconBesideItsWords',
+      (tester) async {
+        final opened = await openCollection(tester);
+        opened.gateway.rejections[fileUuid] = ItemRejection.wrongKind;
+
+        await addItems(tester, ['Deep Blue Sea.md']);
+
+        tester.expectAFailuresLine(
+          CollectionsScreen,
+          messages(tester).collectionItemNotAdded(
+            'Deep Blue Sea.md',
+            messages(tester).collectionItemWrongKind,
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'GivenTheTrail_WhenDrawn_ThenItsChevronIsMutedAndALongNameIsCut',
+      (tester) async {
+        const long = Collection(
+          uuid: 'c-1',
+          name:
+              'A collection whose name is long enough to run past the end of '
+              'the trail at the minimum window, even at the normal size',
+          kind: CollectionKind.file,
+        );
+        await openCollection(
+          tester,
+          collection: long,
+          size: Breakpoint.minimumWindowSize,
+        );
+
+        expect(tester.takeException(), isNull);
+        final chevron = tester.widget<Icon>(
+          inScreen(find.byIcon(Icons.chevron_right)),
+        );
+        expect(
+          chevron.color,
+          BifrostColors.of(
+            tester.element(find.byType(CollectionsScreen)),
+          ).muted,
+        );
+        final name = tester.widget<Text>(inScreen(find.text(long.name)));
+        expect(name.maxLines, 1);
+        expect(name.overflow, TextOverflow.ellipsis);
+      },
+    );
+
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (state, members) in [
+        ('Listed', mixed(20)),
+        ('None', const <CollectionMember>[]),
+      ]) {
+        testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+            '_WhenMembersAre${state}_ThenNothingOverflows', (tester) async {
+          scaleTheText(tester, scale);
+          await openCollection(
+            tester,
+            membership: members,
+            size: Breakpoint.minimumWindowSize,
+          );
+
+          expect(tester.takeException(), isNull);
+        });
+      }
     }
   });
 }

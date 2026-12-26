@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/dialog_page.dart';
+import '../../shell/presentation/shell_empty_view.dart';
 import '../domain/index_run.dart';
 
 /// The files a run could not record (UC-06 AF-08 / core FR-FC-42).
@@ -60,65 +62,61 @@ class RunFailuresScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final failures = ref.watch(runFailuresProvider(runId));
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.runFailuresTitle),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          tooltip: l10n.preferencesClose,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+    return DialogPage(
+      title: Text(l10n.runFailuresTitle),
+      leading: IconButton(
+        icon: const Icon(Icons.close),
+        tooltip: l10n.preferencesClose,
+        onPressed: () => Navigator.of(context).pop(),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(BifrostSpace.s24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Said before the list: these files are not damaged and nothing
-            // was deleted — they were not read, and another run is what
-            // tries again.
-            Text(
-              l10n.runFailuresExplanation,
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: BifrostSpace.s24),
-            Expanded(
-              child: AsyncStateView<List<RunFailure>>(
-                value: failures,
-                onRetry: () => ref.invalidate(runFailuresProvider(runId)),
-                isEmpty: (rows) => rows.isEmpty,
-                // A run whose failures are all gone — read after the record
-                // was pruned, or a count that came from a different run.
-                emptyBuilder: (context) =>
-                    Center(child: Text(l10n.runFailuresNone)),
-                builder: (context, rows) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Only when the two actually disagree. Saying "the first
-                    // 3 of 3" on every clean list would train the owner to
-                    // skip the line on the one occasion it matters.
-                    if (rows.length < reportedCount) ...[
-                      Text(
-                        l10n.runFailuresTruncated(rows.length, reportedCount),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Said before the list: these files are not damaged and nothing
+          // was deleted — they were not read, and another run is what tries
+          // again.
+          Text(l10n.runFailuresExplanation, style: theme.textTheme.bodyMedium),
+          const SizedBox(height: BifrostSpace.s24),
+          Expanded(
+            child: AsyncStateView<List<RunFailure>>(
+              value: failures,
+              onRetry: () => ref.invalidate(runFailuresProvider(runId)),
+              isEmpty: (rows) => rows.isEmpty,
+              // A run whose failures are all gone — read after the record
+              // was pruned, or a count that came from a different run.
+              emptyBuilder: (context) => ShellStateScroll(
+                child: ShellEmptyView(message: l10n.runFailuresNone),
+              ),
+              builder: (context, rows) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Only when the two actually disagree. Saying "the first
+                  // 3 of 3" on every clean list would train the owner to
+                  // skip the line on the one occasion it matters.
+                  if (rows.length < reportedCount) ...[
+                    Text(
+                      l10n.runFailuresTruncated(rows.length, reportedCount),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: BifrostColors.of(context).muted,
                       ),
-                      const SizedBox(height: BifrostSpace.s16),
-                    ],
-                    Expanded(child: _FailureList(rows: rows)),
+                    ),
+                    const SizedBox(height: BifrostSpace.s16),
                   ],
-                ),
+                  Expanded(child: _FailureList(rows: rows)),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
 /// The rows themselves, so the truncation notice above them stays readable.
+///
+/// The one list of these pages whose rows are not one height: a path and its
+/// reason are read and selected whole, so a row is as tall as its text.
 class _FailureList extends StatelessWidget {
   const _FailureList({required this.rows});
 
@@ -127,17 +125,17 @@ class _FailureList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = BifrostColors.of(context);
 
+    // The list ends with its last gap: the page runs to the window's edge.
     return ListView.builder(
+      padding: const EdgeInsets.only(bottom: BifrostSpace.s24),
       itemCount: rows.length,
       itemBuilder: (context, index) {
         final failure = rows[index];
 
         return ListTile(
-          leading: Icon(
-            Icons.description_outlined,
-            color: theme.colorScheme.error,
-          ),
+          leading: Icon(Icons.description_outlined, color: colors.error),
           // Selectable, because the next thing the owner does with a path is
           // paste it somewhere.
           title: SelectableText(
@@ -149,7 +147,7 @@ class _FailureList extends StatelessWidget {
               : Text(
                   failure.reason,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                    color: colors.muted,
                   ),
                 ),
         );

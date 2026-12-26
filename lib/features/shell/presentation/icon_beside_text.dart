@@ -27,6 +27,7 @@ class IconBesideText extends StatelessWidget {
     required Color this.colour,
     this.style,
     this.iconSize = BifrostSpace.s20,
+    this.maxLines,
     super.key,
   });
 
@@ -37,6 +38,7 @@ class IconBesideText extends StatelessWidget {
     this.text, {
     this.style,
     this.iconSize = BifrostSpace.s20,
+    this.maxLines,
     super.key,
   }) : icon = Icons.error_outline,
        colour = null;
@@ -56,6 +58,10 @@ class IconBesideText extends StatelessWidget {
 
   /// How large the icon is beside words of [style].
   final double iconSize;
+
+  /// The most lines the words take, cut with an ellipsis past them; as many
+  /// as they need when null. One in a list row, which keeps one height.
+  final int? maxLines;
 
   /// The room between the icon and the words.
   static const double gap = BifrostSpace.s8;
@@ -86,7 +92,14 @@ class IconBesideText extends StatelessWidget {
           ),
         ),
         const SizedBox(width: gap),
-        Expanded(child: Text(text, style: style)),
+        Expanded(
+          child: Text(
+            text,
+            style: style,
+            maxLines: maxLines,
+            overflow: maxLines == null ? null : TextOverflow.ellipsis,
+          ),
+        ),
       ],
     );
   }

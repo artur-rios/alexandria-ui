@@ -9,6 +9,10 @@ import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../../shell/presentation/async_state_view.dart';
 import '../../shell/presentation/confirmation_dialog.dart';
+import '../../shell/presentation/dialog_page.dart';
+import '../../shell/presentation/icon_beside_text.dart';
+import '../../shell/presentation/shell_empty_view.dart';
+import '../../shell/presentation/two_line_row.dart';
 import '../application/reading_lists_controller.dart';
 import '../application/reading_progress_editor.dart';
 import '../domain/counted_progress.dart';
@@ -33,41 +37,41 @@ class ReadingListsScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final lists = ref.watch(readingListsControllerProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.readingListsTitle),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          tooltip: l10n.preferencesClose,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+    return DialogPage(
+      title: Text(l10n.readingListsTitle),
+      leading: IconButton(
+        icon: const Icon(Icons.close),
+        tooltip: l10n.preferencesClose,
+        onPressed: () => Navigator.of(context).pop(),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(BifrostSpace.s24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const _CreateField(),
-            const _Notice(),
-            const SizedBox(height: BifrostSpace.s16),
-            Expanded(
-              child: AsyncStateView(
-                value: lists,
-                onRetry: ref
-                    .read(readingListsControllerProvider.notifier)
-                    .reload,
-                isEmpty: (lists) => lists.isEmpty,
-                emptyBuilder: (context) =>
-                    Center(child: Text(l10n.readingListsNone)),
-                builder: (context, lists) => ListView.builder(
-                  itemCount: lists.length,
-                  itemBuilder: (context, index) =>
-                      _ReadingListTile(readingList: lists[index]),
-                ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _CreateField(),
+          const _Notice(),
+          const SizedBox(height: BifrostSpace.s16),
+          Expanded(
+            child: AsyncStateView(
+              value: lists,
+              onRetry: ref.read(readingListsControllerProvider.notifier).reload,
+              isEmpty: (lists) => lists.isEmpty,
+              emptyBuilder: (context) => ShellStateScroll(
+                child: ShellEmptyView(message: l10n.readingListsNone),
+              ),
+              // The cards stand apart by the list's own gap (Bifrost's cards
+              // have no margin), and the list ends with its last gap: the
+              // page runs to the window's edge.
+              builder: (context, lists) => ListView.separated(
+                padding: const EdgeInsets.only(bottom: BifrostSpace.s24),
+                itemCount: lists.length,
+                separatorBuilder: (context, index) =>
+                    const SizedBox(height: BifrostSpace.s8),
+                itemBuilder: (context, index) =>
+                    _ReadingListTile(readingList: lists[index]),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -141,7 +145,6 @@ class _Notice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final state = ref.watch(readingListsFormProvider);
     if (state.notice == ReadingListNotice.none) return const SizedBox.shrink();
 
@@ -158,11 +161,10 @@ class _Notice extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: IconBesideText.error(
               message,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+              style: Theme.of(context).textTheme.bodySmall,
+              iconSize: BifrostSpace.s16,
             ),
           ),
           TextButton(
@@ -187,8 +189,32 @@ class _ReadingListTile extends ConsumerWidget {
 
     return Card(
       child: ExpansionTile(
-        title: Text(readingList.name),
-        subtitle: Text(l10n.readingListItemCount(readingList.items.length)),
+        // Closed, a list is a name over its count, drawn as a two-line row
+        // draws them (one column, not a title over a subtitle, whose
+        // baselines Material spaces apart) and at its height whatever the
+        // name: every card of the list is one height, and a long name is
+        // cut.
+        minTileHeight: TwoLineRow.heightIn(context),
+        // Closed, no border: Material's default is two clear lines, which
+        // would make the card two pixels taller than the row it holds.
+        collapsedShape: const Border(),
+        title: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              readingList.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Text(
+              l10n.readingListItemCount(readingList.items.length),
+              style: ListTileTheme.of(context).subtitleTextStyle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
         trailing: IconButton(
           tooltip: l10n.readingListDelete,
           icon: const Icon(Icons.delete_outline),
@@ -245,8 +271,7 @@ class _ItemTile extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListTile(
-          dense: true,
+        TwoLineRow(
           leading: Icon(
             countsIssues
                 ? Icons.auto_stories_outlined
@@ -254,8 +279,12 @@ class _ItemTile extends ConsumerWidget {
           ),
           // The name comes from the catalog; a reading list carries only the
           // uuid the core tracks the item by.
-          title: Text(names[progress.itemUuid] ?? progress.itemUuid),
-          subtitle: Text(_progressLabel(l10n, countsIssues)),
+          name: Text(
+            names[progress.itemUuid] ?? progress.itemUuid,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          line: _progressLabel(l10n, countsIssues),
           onTap: () =>
               ref.read(readingProgressEditorProvider.notifier).open(progress),
           trailing: IconButton(
@@ -426,11 +455,10 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
           // change.
           if (state.rejection case final rejection?) ...[
             const SizedBox(height: BifrostSpace.s8),
-            Text(
+            IconBesideText.error(
               rejection.localizedMessage(l10n),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+              style: theme.textTheme.bodySmall,
+              iconSize: BifrostSpace.s16,
             ),
           ],
 

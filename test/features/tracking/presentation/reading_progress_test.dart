@@ -3,10 +3,13 @@ import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/failures/core_status.dart';
 import 'package:alexandria_ui/core/failures/failure.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/failures/failure_messages.dart';
+import 'package:alexandria_ui/core/theme/breakpoints.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:alexandria_ui/features/shell/presentation/two_line_row.dart';
 import 'package:alexandria_ui/features/tracking/domain/reading_list.dart';
 import 'package:alexandria_ui/features/tracking/domain/reading_list_gateway.dart';
 import 'package:alexandria_ui/features/tracking/presentation/reading_lists_screen.dart';
@@ -15,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_reading_list_gateway.dart';
 import '../../../support/keyboard.dart';
@@ -41,7 +45,7 @@ void main() {
     totalIssues: 12,
   );
 
-  final book = aFile(
+  final solaris = aFile(
     uuid: bookUuid,
     name: 'Solaris.epub',
     type: FileType.document,
@@ -62,7 +66,12 @@ void main() {
     Locale? locale,
     ThemeMode themeMode = ThemeMode.light,
     bool openScreen = true,
+    String? bookName,
+    Size size = const Size(1440, 1000),
   }) async {
+    final book = bookName == null
+        ? solaris
+        : aFile(uuid: bookUuid, name: bookName, type: FileType.document);
     final catalog = FakeCatalogGateway(
       listings: {
         FileType.document: loadedDetails([book]),
@@ -84,7 +93,7 @@ void main() {
     final container = await tester.pumpShell(
       locale: locale,
       themeMode: themeMode,
-      surfaceSize: const Size(1440, 1000),
+      surfaceSize: size,
       extraOverrides: <Override>[
         catalogGatewayProvider.overrideWithValue(catalog),
         readingListGatewayProvider.overrideWithValue(gateway),
@@ -426,6 +435,86 @@ void main() {
           );
         },
       );
+    }
+  });
+
+  group('drawn from Bifrost', () {
+    const long =
+        'A book whose name is long enough to be cut at the end of its row in '
+        'the reading list.epub';
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('GivenTrackedItemsWithLongAndShortNames_WhenTheListIsOpen'
+          '_ThenEveryItemRowHasOneHeight (text at ${scale}x)', (tester) async {
+        scaleTheText(tester, scale);
+        await openLists(
+          tester,
+          items: const [bookProgress, comicProgress],
+          bookName: long,
+          size: Breakpoint.minimumWindowSize,
+        );
+
+        // The list's own header, then its two items.
+        final rows = inScreen(
+          find.descendant(
+            of: find.byType(Card),
+            matching: find.byType(ListTile),
+          ),
+        );
+        expect(rows, findsNWidgets(3));
+        final heights = {
+          tester.getSize(rows.at(1)).height,
+          tester.getSize(rows.at(2)).height,
+        };
+        expect(heights, hasLength(1), reason: 'every item is one height');
+        expect(heights.single, TwoLineRow.heightIn(tester.element(rows.at(1))));
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets(
+      'GivenTheCoreRefuses_WhenItAnswers_ThenItsReasonIsAFailuresLineInTheEditor',
+      (tester) async {
+        const refusal = Failure.invalidState(
+          family: CoreStatusFamily.readingList,
+          code: READING_LIST_ERR_INVALID_STATE,
+        );
+        await openLists(
+          tester,
+          writeOutcomes: const [ReadingListWrite.failed(failure: refusal)],
+        );
+
+        await openEditor(tester, 'Solaris.epub');
+        await tester.tap(find.text(messages(tester).readStateRead));
+        await tester.pumpAndSettle();
+        await save(tester);
+
+        tester.expectAFailuresLine(
+          ReadingListsScreen,
+          refusal.localizedMessage(messages(tester)),
+        );
+      },
+    );
+
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+          '_WhenAComicsEditorIsOpen_ThenNothingOverflows', (tester) async {
+        scaleTheText(tester, scale);
+        await openLists(
+          tester,
+          items: const [bookProgress, comicProgress],
+          bookName: long,
+          size: Breakpoint.minimumWindowSize,
+        );
+
+        await openEditor(tester, 'Sandman.cbz');
+
+        expect(
+          inScreen(find.byType(SegmentedButton<ReadingState>)),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      });
     }
   });
 }

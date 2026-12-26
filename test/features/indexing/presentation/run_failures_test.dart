@@ -7,10 +7,12 @@ import 'package:alexandria_ui/features/indexing/domain/index_run.dart';
 import 'package:alexandria_ui/features/indexing/presentation/run_failures_screen.dart';
 import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/libraries/presentation/libraries_view.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
 import '../../../support/fake_index_gateway.dart';
 import '../../../support/fake_library_gateway.dart';
 import '../../../support/shell_harness.dart';
@@ -39,12 +41,13 @@ void main() {
     WidgetTester tester, {
     int failed = 2,
     RunFailuresOutcome? failures,
+    Size size = const Size(1440, 1000),
   }) async {
     final gateway = FakeIndexGateway()..readOutcomes = [finishedWith(failed)];
     if (failures != null) gateway.failures[runId] = failures;
 
     final container = await tester.pumpShell(
-      surfaceSize: const Size(1440, 1000),
+      surfaceSize: size,
       extraOverrides: <Override>[
         indexGatewayProvider.overrideWithValue(gateway),
         libraryGatewayProvider.overrideWithValue(
@@ -226,4 +229,160 @@ void main() {
       expect(find.text(l10n.retry), findsOneWidget);
     },
   );
+
+  group('drawn from Bifrost', () {
+    /// [count] failures, the odd ones with a path and a reason too long for
+    /// one line.
+    List<RunFailure> failing(int count) => [
+      for (var i = 0; i < count; i++)
+        RunFailure(
+          path: i.isEven
+              ? '/home/owner/books/file-$i.epub'
+              : '/home/owner/books/a/folder/deep/enough/that/its/path/runs/'
+                    'past/the/end/of/the/row/at/the/minimum/window/file-$i.epub',
+          reason: i.isEven
+              ? 'permission denied'
+              : 'the file ended before its last page, and the reader could '
+                    'not find the table it needed to go on',
+        ),
+    ];
+
+    Future<void> openTheList(
+      WidgetTester tester, {
+      required List<RunFailure> failures,
+      Size size = const Size(1440, 1000),
+    }) async {
+      await openScreen(
+        tester,
+        failed: failures.isEmpty ? 2 : failures.length,
+        failures: RunFailuresOutcome.read(failures: failures),
+        size: size,
+      );
+      // At large text the run's line may sit below the dialog's fold.
+      final open = find.text(messages(tester).runFailuresOpen);
+      await tester.ensureVisible(open);
+      await tester.pumpAndSettle();
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+    }
+
+    String closeTooltip(WidgetTester tester) => AppLocalizations.of(
+      tester.element(find.byType(RunFailuresScreen)),
+    ).preferencesClose;
+
+    Finder inScreen(Finder finder) =>
+        find.descendant(of: find.byType(RunFailuresScreen), matching: finder);
+
+    testWidgets(
+      'GivenRunFailures_WhenOpened_ThenItIsAFullScreenDialogShowingADialogPageWithItsCloseButton',
+      (tester) async {
+        await openTheList(tester, failures: failing(2));
+
+        tester.expectAFullScreenDialogPage(
+          RunFailuresScreen,
+          closeTooltip: closeTooltip(tester),
+        );
+      },
+    );
+
+    for (final escape in [true, false]) {
+      testWidgets(
+        'GivenRunFailures_WhenLeftBy${escape ? 'Escape' : 'ItsCloseButton'}'
+        '_ThenItClosesAsBeforeOnManageLibraries',
+        (tester) async {
+          await openTheList(tester, failures: failing(2));
+
+          await tester.expectLeftBy(
+            RunFailuresScreen,
+            escape: escape,
+            closeTooltip: closeTooltip(tester),
+          );
+          expect(find.byType(LibrariesView), findsOneWidget);
+        },
+      );
+    }
+
+    testWidgets(
+      'GivenALongPathAndReason_WhenListed_ThenBothAreWholeAndTheRowIsAsTallAsItsText',
+      (tester) async {
+        // The named exception to one height per list: a path is read and
+        // selected whole, so its row grows with it.
+        await openTheList(
+          tester,
+          failures: failing(2),
+          size: const Size(1024, 640),
+        );
+
+        final rows = inScreen(find.byType(ListTile));
+        expect(rows, findsNWidgets(2));
+        final long = failing(2).last;
+        final path = tester.widget<SelectableText>(
+          inScreen(find.byType(SelectableText)).last,
+        );
+        expect(path.data, long.path);
+        expect(path.maxLines, isNull);
+        final reason = tester.widget<Text>(inScreen(find.text(long.reason)));
+        expect(reason.maxLines, isNull);
+        expect(reason.overflow, isNot(TextOverflow.ellipsis));
+        expect(
+          tester.getSize(rows.at(1)).height,
+          greaterThan(tester.getSize(rows.at(0)).height),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'GivenAFailedFile_WhenListed_ThenItsIconAndReasonAreDrawnFromBifrost',
+      (tester) async {
+        await openTheList(tester, failures: failing(1));
+
+        final colors = BifrostColors.of(
+          tester.element(find.byType(RunFailuresScreen)),
+        );
+        expect(
+          tester
+              .widget<Icon>(inScreen(find.byIcon(Icons.description_outlined)))
+              .color,
+          colors.error,
+        );
+        expect(
+          tester
+              .widget<Text>(inScreen(find.text('permission denied')))
+              .style
+              ?.color,
+          colors.muted,
+        );
+      },
+    );
+
+    testWidgets('GivenNoFailures_WhenDrawn_ThenItIsTheOneSentenceEmptyView', (
+      tester,
+    ) async {
+      await openTheList(tester, failures: const []);
+
+      tester.expectTheOneSentenceEmptyView(
+        RunFailuresScreen,
+        AppLocalizations.of(
+          tester.element(find.byType(RunFailuresScreen)),
+        ).runFailuresNone,
+      );
+    });
+
+    testWidgets(
+      'GivenFailuresScrolledToTheirEnd_WhenDrawn_ThenTheLastRowEnds24PixelsAboveTheBodysEdge',
+      (tester) async {
+        await openTheList(
+          tester,
+          failures: failing(20),
+          size: const Size(1024, 640),
+        );
+
+        await tester.expectTheLastRowEnds24PixelsAboveTheBody(
+          RunFailuresScreen,
+          inScreen(find.byType(ListTile)).last,
+        );
+      },
+    );
+  });
 }

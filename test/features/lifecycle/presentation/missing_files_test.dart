@@ -1,5 +1,6 @@
 import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/theme/breakpoints.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_file.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
@@ -9,11 +10,13 @@ import 'package:alexandria_ui/features/lifecycle/application/missing_files_contr
 import 'package:alexandria_ui/features/lifecycle/presentation/missing_files_screen.dart';
 import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:alexandria_ui/features/shell/presentation/two_line_row.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
 import '../../../support/fake_library_gateway.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/shell_harness.dart';
@@ -60,6 +63,7 @@ void main() {
     List<CatalogFile> files = const [],
     Locale? locale,
     ThemeMode themeMode = ThemeMode.light,
+    Size size = const Size(1440, 1000),
   }) async {
     final catalog = FakeCatalogGateway(
       listings: {
@@ -75,7 +79,7 @@ void main() {
     final container = await tester.pumpShell(
       locale: locale,
       themeMode: themeMode,
-      surfaceSize: const Size(1440, 1000),
+      surfaceSize: size,
       extraOverrides: <Override>[
         catalogGatewayProvider.overrideWithValue(catalog),
         libraryGatewayProvider.overrideWithValue(
@@ -263,6 +267,148 @@ void main() {
           );
         },
       );
+    }
+  });
+
+  group('drawn from Bifrost', () {
+    /// Missing files named from short to long, under the registered folder.
+    List<CatalogFile> mixed(int count) => [
+      for (var i = 0; i < count; i++)
+        aFile(
+          uuid: 'f0000000-0000-4000-8000-${i.toString().padLeft(12, '0')}',
+          name: i.isEven
+              ? 'Gone ${i.toString().padLeft(2, '0')}.epub'
+              : 'A missing file whose name is long enough to be cut at the '
+                    'end of its row, number ${i.toString().padLeft(2, '0')}.epub',
+          path: i.isEven
+              ? '/home/owner/books/Gone $i.epub'
+              : '/home/owner/books/a/folder/deep/enough/that/its/path/runs/'
+                    'past/the/end/of/the/row/$i.epub',
+          type: FileType.document,
+          missingAt: missingAt,
+        ),
+    ];
+
+    Finder inScreen(Finder finder) =>
+        find.descendant(of: find.byType(MissingFilesScreen), matching: finder);
+
+    testWidgets(
+      'GivenMissingFiles_WhenOpened_ThenItIsAFullScreenDialogShowingADialogPageWithItsCloseButton',
+      (tester) async {
+        await openReview(tester, files: [missing]);
+
+        tester.expectAFullScreenDialogPage(
+          MissingFilesScreen,
+          closeTooltip: messages(tester).preferencesClose,
+        );
+      },
+    );
+
+    for (final escape in [true, false]) {
+      testWidgets(
+        'GivenMissingFiles_WhenLeftBy${escape ? 'Escape' : 'ItsCloseButton'}'
+        '_ThenItClosesAsBefore',
+        (tester) async {
+          await openReview(tester, files: [missing]);
+
+          await tester.expectLeftBy(
+            MissingFilesScreen,
+            escape: escape,
+            closeTooltip: messages(tester).preferencesClose,
+          );
+          expect(find.byType(ShellScreen), findsOneWidget);
+        },
+      );
+    }
+
+    for (final scale in [1.0, 2.0]) {
+      for (final (given, files, count) in [
+        ('LongAndShortNames', mixed(2), 2),
+        (
+          'LongAndShortNamesAndOneFromAnUnregisteredFolder',
+          [...mixed(2), fromUnregistered],
+          3,
+        ),
+      ]) {
+        testWidgets('GivenMissingFilesWith${given}_WhenListed'
+            '_ThenEveryRowHasOneHeight (text at ${scale}x)', (tester) async {
+          scaleTheText(tester, scale);
+          // Room for every row at twice the text: a row not built has no
+          // height to compare.
+          await openReview(tester, files: files, size: const Size(1440, 1000));
+
+          final rows = inScreen(find.byType(ListTile));
+          tester.expectOneHeight(rows, count: count);
+          final two = TwoLineRow.heightIn(tester.element(rows.first));
+          expect(
+            tester.getSize(rows.first).height,
+            count == 2 ? two : greaterThan(two),
+            reason: 'a third line only where a row carries the mark',
+          );
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+
+    testWidgets(
+      'GivenAnUnregisteredFolder_WhenItIsListed_ThenItsMarkIsAnIconBesideItsWords',
+      (tester) async {
+        await openReview(tester, files: [missing, fromUnregistered]);
+
+        tester.expectAFailuresLine(
+          MissingFilesScreen,
+          messages(tester).missingFilesUnregisteredFolder,
+        );
+      },
+    );
+
+    testWidgets(
+      'GivenNothingMissing_WhenDrawn_ThenItIsTheOneSentenceEmptyView',
+      (tester) async {
+        await openReview(tester);
+
+        tester.expectTheOneSentenceEmptyView(
+          MissingFilesScreen,
+          messages(tester).missingFilesNone,
+        );
+      },
+    );
+
+    testWidgets(
+      'GivenMissingFilesScrolledToTheirEnd_WhenDrawn_ThenTheLastRowEnds24PixelsAboveTheBodysEdge',
+      (tester) async {
+        await openReview(
+          tester,
+          files: mixed(20),
+          size: Breakpoint.minimumWindowSize,
+        );
+
+        await tester.expectTheLastRowEnds24PixelsAboveTheBody(
+          MissingFilesScreen,
+          inScreen(find.byType(ListTile)).last,
+        );
+      },
+    );
+
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (state, files) in [
+        ('Listed', [...mixed(20), fromUnregistered]),
+        ('None', const <CatalogFile>[]),
+      ]) {
+        testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+            '_WhenMissingFilesAre${state}_ThenNothingOverflows', (
+          tester,
+        ) async {
+          scaleTheText(tester, scale);
+          await openReview(
+            tester,
+            files: files,
+            size: Breakpoint.minimumWindowSize,
+          );
+
+          expect(tester.takeException(), isNull);
+        });
+      }
     }
   });
 }

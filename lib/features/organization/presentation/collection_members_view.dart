@@ -8,6 +8,9 @@ import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/icon_beside_text.dart';
+import '../../shell/presentation/shell_empty_view.dart';
+import '../../shell/presentation/two_line_row.dart';
 import '../domain/collection.dart';
 import '../domain/collection_gateway.dart';
 
@@ -52,9 +55,13 @@ class CollectionMembersView extends ConsumerWidget {
                 .read(collectionMembersControllerProvider.notifier)
                 .reload,
             isEmpty: (members) => members.isEmpty,
-            emptyBuilder: (context) =>
-                Center(child: Text(l10n.collectionEmpty)),
+            emptyBuilder: (context) => ShellStateScroll(
+              child: ShellEmptyView(message: l10n.collectionEmpty),
+            ),
+            // The list ends with its last gap: the page runs to the window's
+            // edge.
             builder: (context, members) => ListView.builder(
+              padding: const EdgeInsets.only(bottom: BifrostSpace.s24),
               itemCount: members.length,
               itemBuilder: (context, index) =>
                   _MemberTile(member: members[index], kind: collection.kind),
@@ -86,11 +93,20 @@ class _Breadcrumbs extends ConsumerWidget {
         Icon(
           Icons.chevron_right,
           size: BifrostSpace.s16,
-          color: theme.colorScheme.onSurfaceVariant,
+          color: BifrostColors.of(context).muted,
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: BifrostSpace.s8),
-          child: Text(collection.name, style: theme.textTheme.titleMedium),
+        // Cut rather than wrapped: the trail is one line, and the name is
+        // the page's own below the bar.
+        Flexible(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: BifrostSpace.s8),
+            child: Text(
+              collection.name,
+              style: theme.textTheme.titleMedium,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ),
       ],
     );
@@ -104,7 +120,7 @@ class _Report extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final small = Theme.of(context).textTheme.bodySmall;
     final report = ref.watch(collectionMembershipFormProvider);
     if (report.isEmpty) return const SizedBox.shrink();
 
@@ -126,7 +142,7 @@ class _Report extends ConsumerWidget {
                 if (added.isNotEmpty)
                   Text(
                     l10n.collectionItemsAdded(added.join(', ')),
-                    style: theme.textTheme.bodySmall,
+                    style: small,
                   ),
 
                 // AF-02: already a member, and nothing was sent for it.
@@ -135,12 +151,12 @@ class _Report extends ConsumerWidget {
                     l10n.collectionItemsAlreadyPresent(
                       report.alreadyPresent.join(', '),
                     ),
-                    style: theme.textTheme.bodySmall,
+                    style: small,
                   ),
 
                 // AF-04's other half: exactly which did not, and why.
                 for (final failure in report.failed)
-                  Text(
+                  IconBesideText.error(
                     l10n.collectionItemNotAdded(
                       failure.name,
                       // The core's own reason, named per item. A rejection it
@@ -152,25 +168,22 @@ class _Report extends ConsumerWidget {
                         null => l10n.failureInvalidInput,
                       },
                     ),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
+                    style: small,
+                    iconSize: BifrostSpace.s16,
                   ),
 
                 // AF-03, and a request the core refused outright.
                 if (report.requestFailure case final failure?)
-                  Text(
+                  IconBesideText.error(
                     failure.localizedMessage(l10n),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
+                    style: small,
+                    iconSize: BifrostSpace.s16,
                   ),
                 if (report.notFound)
-                  Text(
+                  IconBesideText.error(
                     l10n.collectionNotFound,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
+                    style: small,
+                    iconSize: BifrostSpace.s16,
                   ),
               ],
             ),
@@ -187,7 +200,9 @@ class _Report extends ConsumerWidget {
   }
 }
 
-/// One member, and the way out of the collection (steps 5 and 6).
+/// One member, and the way out of the collection (steps 5 and 6): a row of
+/// the list (`TwoLineRow`), its name alone, at the height every row of the
+/// list keeps.
 class _MemberTile extends ConsumerWidget {
   const _MemberTile({required this.member, required this.kind});
 
@@ -198,14 +213,13 @@ class _MemberTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
 
-    return ListTile(
-      dense: true,
+    return TwoLineRow(
       leading: Icon(
         kind == CollectionKind.bookmark
             ? Icons.bookmark_outline
             : Icons.insert_drive_file_outlined,
       ),
-      title: Text(member.name),
+      name: Text(member.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: IconButton(
         tooltip: l10n.collectionRemoveItem,
         icon: const Icon(Icons.remove_circle_outline),

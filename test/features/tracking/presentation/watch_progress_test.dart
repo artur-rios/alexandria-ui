@@ -3,11 +3,14 @@ import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/failures/core_status.dart';
 import 'package:alexandria_ui/core/failures/failure.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/failures/failure_messages.dart';
+import 'package:alexandria_ui/core/theme/breakpoints.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/catalog/domain/video_metadata.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:alexandria_ui/features/shell/presentation/two_line_row.dart';
 import 'package:alexandria_ui/features/tracking/domain/watchlist.dart';
 import 'package:alexandria_ui/features/tracking/domain/watchlist_gateway.dart';
 import 'package:alexandria_ui/features/tracking/presentation/watchlists_screen.dart';
@@ -16,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_watchlist_gateway.dart';
 import '../../../support/keyboard.dart';
@@ -59,10 +63,12 @@ void main() {
     List<WatchlistWrite> writeOutcomes = const [],
     Locale? locale,
     ThemeMode themeMode = ThemeMode.light,
+    String seriesName = 'Twin Peaks.mkv',
+    Size size = const Size(1440, 1000),
   }) async {
     final series = aFile(
       uuid: seriesUuid,
-      name: 'Twin Peaks.mkv',
+      name: seriesName,
       type: FileType.video,
     );
     final movie = aFile(
@@ -95,7 +101,7 @@ void main() {
     final container = await tester.pumpShell(
       locale: locale,
       themeMode: themeMode,
-      surfaceSize: const Size(1440, 1000),
+      surfaceSize: size,
       extraOverrides: <Override>[
         catalogGatewayProvider.overrideWithValue(catalog),
         watchlistGatewayProvider.overrideWithValue(gateway),
@@ -471,6 +477,85 @@ void main() {
           );
         },
       );
+    }
+  });
+
+  group('drawn from Bifrost', () {
+    Finder inScreen(Finder finder) =>
+        find.descendant(of: find.byType(WatchlistsScreen), matching: finder);
+
+    const long =
+        'A series whose name is long enough to be cut at the end of its row '
+        'in the watchlist.mkv';
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets(
+        'GivenTrackedVideosWithLongAndShortNames_WhenTheWatchlistIsOpen'
+        '_ThenEveryItemRowHasOneHeight (text at ${scale}x)',
+        (tester) async {
+          scaleTheText(tester, scale);
+          await openProgress(
+            tester,
+            seriesName: long,
+            size: Breakpoint.minimumWindowSize,
+          );
+
+          final rows = find.ancestor(
+            of: inScreen(find.byIcon(Icons.movie_outlined)),
+            matching: find.byType(ListTile),
+          );
+          tester.expectOneHeight(rows, count: 2);
+          expect(
+            tester.getSize(rows.first).height,
+            TwoLineRow.heightIn(tester.element(rows.first)),
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets(
+      'GivenTheCoreRefuses_WhenItAnswers_ThenItsReasonIsAFailuresLineInTheEditor',
+      (tester) async {
+        const refusal = Failure.invalidState(
+          family: CoreStatusFamily.watchlist,
+          code: WATCHLIST_ERR_INVALID_STATE,
+        );
+        await openProgress(
+          tester,
+          writeOutcomes: const [WatchlistWrite.failed(failure: refusal)],
+        );
+
+        await openEditorFor(tester, 'Stalker.mkv');
+        await tester.tap(find.text(messages(tester).watchStateWatched));
+        await tester.pumpAndSettle();
+        await save(tester);
+
+        tester.expectAFailuresLine(
+          WatchlistsScreen,
+          refusal.localizedMessage(messages(tester)),
+        );
+      },
+    );
+
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+          '_WhenASeriesEditorIsOpen_ThenNothingOverflows', (tester) async {
+        scaleTheText(tester, scale);
+        await openProgress(
+          tester,
+          seriesName: long,
+          size: Breakpoint.minimumWindowSize,
+        );
+
+        await openEditorFor(tester, long);
+
+        expect(
+          inScreen(find.byType(SegmentedButton<WatchState>)),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      });
     }
   });
 }

@@ -149,4 +149,43 @@ void main() {
       isTrue,
     );
   });
+
+  for (final (given, maxLines) in [('NoLimit', null), ('OneLine', 1)]) {
+    testWidgets('GivenLongWordsAnd${given}_WhenDrawn'
+        '_Then${maxLines == null ? 'TheyWrap' : 'TheyAreCutWithAnEllipsis'}', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 240,
+                child: IconBesideText.error(
+                  'Something went wrong with this, at some length',
+                  iconSize: BifrostSpace.s16,
+                  maxLines: maxLines,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final words = find.text('Something went wrong with this, at some length');
+      expect(tester.widget<Text>(words).maxLines, maxLines);
+      expect(
+        tester.widget<Text>(words).overflow,
+        maxLines == null ? isNull : TextOverflow.ellipsis,
+      );
+      final style = DefaultTextStyle.of(tester.element(words)).style;
+      final oneLine = style.fontSize! * style.height!;
+      expect(
+        tester.getSize(find.byType(IconBesideText)).height,
+        maxLines == null ? greaterThan(oneLine) : oneLine,
+      );
+    });
+  }
 }

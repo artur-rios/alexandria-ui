@@ -10,6 +10,10 @@ import '../../catalog/domain/file_details.dart';
 import '../../catalog/presentation/file_details_view.dart';
 import '../../catalog/presentation/music_display_name.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/dialog_page.dart';
+import '../../shell/presentation/icon_beside_text.dart';
+import '../../shell/presentation/shell_empty_view.dart';
+import '../../shell/presentation/two_line_row.dart';
 import '../application/missing_files_controller.dart';
 
 /// The missing-files review (UC-37, FR-LC-08).
@@ -40,57 +44,62 @@ class MissingFilesScreen extends ConsumerWidget {
         ?.map((library) => library.rootPath)
         .toList();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.missingFilesTitle),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          tooltip: l10n.preferencesClose,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+    return DialogPage(
+      title: Text(l10n.missingFilesTitle),
+      leading: IconButton(
+        icon: const Icon(Icons.close),
+        tooltip: l10n.preferencesClose,
+        onPressed: () => Navigator.of(context).pop(),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(BifrostSpace.s24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                l10n.missingFilesExplanation,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              l10n.missingFilesExplanation,
+              style: Theme.of(context).textTheme.bodySmall,
             ),
-            const SizedBox(height: BifrostSpace.s16),
-            const _RescanButton(),
-            const SizedBox(height: BifrostSpace.s16),
-            Expanded(
-              child: AsyncStateView(
-                value: missing,
-                onRetry: ref
-                    .read(missingFilesControllerProvider.notifier)
-                    .reload,
-                isEmpty: (rows) => rows.isEmpty,
-                // AF-01: nothing is missing, which is a state and not a
-                // failure — and the good outcome besides.
-                emptyBuilder: (context) =>
-                    Center(child: Text(l10n.missingFilesNone)),
-                builder: (context, rows) => ListView.builder(
+          ),
+          const SizedBox(height: BifrostSpace.s16),
+          const _RescanButton(),
+          const SizedBox(height: BifrostSpace.s16),
+          Expanded(
+            child: AsyncStateView(
+              value: missing,
+              onRetry: ref.read(missingFilesControllerProvider.notifier).reload,
+              isEmpty: (rows) => rows.isEmpty,
+              // AF-01: nothing is missing, which is a state and not a
+              // failure — and the good outcome besides.
+              emptyBuilder: (context) => ShellStateScroll(
+                child: ShellEmptyView(message: l10n.missingFilesNone),
+              ),
+              builder: (context, rows) {
+                // AF-03: a record outside every library — one whose library
+                // moved away from it — is marked as such: it is missing for a
+                // reason the review can name.
+                final unregistered = [
+                  for (final row in rows)
+                    roots != null &&
+                        !isUnderRegisteredFolder(row.file.path, roots),
+                ];
+                final marked = unregistered.contains(true);
+
+                // The list ends with its last gap: the page runs to the
+                // window's edge.
+                return ListView.builder(
+                  padding: const EdgeInsets.only(bottom: BifrostSpace.s24),
                   itemCount: rows.length,
                   itemBuilder: (context, index) => _MissingTile(
                     details: rows[index],
-                    // AF-03: a record outside every library — one whose
-                    // library moved away from it — is marked as such: it is
-                    // missing for a reason the review can name.
-                    fromUnregisteredFolder:
-                        roots != null &&
-                        !isUnderRegisteredFolder(rows[index].file.path, roots),
+                    fromUnregisteredFolder: unregistered[index],
+                    height: _MissingTile.heightIn(context, marked: marked),
                   ),
-                ),
-              ),
+                );
+              },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -124,41 +133,79 @@ class _RescanButton extends ConsumerWidget {
 }
 
 /// One missing file, with the path it was last known at (step 3).
+///
+/// Its name over its path, each cut with an ellipsis, and under them, where
+/// the file is from a folder no longer registered, that mark as a line of
+/// its own: a row of three lines where a two-line row (`TwoLineRow`) has two,
+/// so a `ListTile` of its own at the one height every row of the list keeps
+/// ([heightIn]).
 class _MissingTile extends ConsumerWidget {
   const _MissingTile({
     required this.details,
     required this.fromUnregisteredFolder,
+    required this.height,
   });
 
   final FileDetails details;
   final bool fromUnregisteredFolder;
 
+  /// The height every row of the list is drawn at ([heightIn]).
+  final double height;
+
+  /// The height of every row of the review in [context]: a two-line row's,
+  /// and one small line more where [marked], when any row of the list
+  /// carries the unregistered-folder mark. So the list keeps one height,
+  /// and a list with no mark is not taller for it.
+  static double heightIn(BuildContext context, {required bool marked}) {
+    final two = TwoLineRow.heightIn(context);
+    if (!marked) return two;
+
+    final small = ListTileTheme.of(context).subtitleTextStyle;
+    assert(
+      small?.fontSize != null && small?.height != null,
+      'A row is measured from the theme\'s text styles, which Bifrost gives '
+      'a size and a line height: $small',
+    );
+
+    return two +
+        MediaQuery.textScalerOf(context).scale(small!.fontSize!) *
+            small.height!;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final small = ListTileTheme.of(context).subtitleTextStyle;
     final file = details.file;
 
     return ListTile(
-      leading: Icon(
-        Icons.help_outline,
-        color: theme.colorScheme.onSurfaceVariant,
-      ),
-      title: Text(displayName(file)),
-      subtitle: Column(
+      minTileHeight: height,
+      minVerticalPadding: BifrostSpace.s8,
+      leading: const Icon(Icons.help_outline),
+      // The lines are the title's, not a subtitle: a tile with a subtitle
+      // sizes itself by Material's two- and three-line rules, and the list
+      // keeps one height.
+      title: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(file.path),
+          Text(displayName(file), maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(
+            file.path,
+            style: small,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           if (fromUnregisteredFolder)
-            Text(
+            IconBesideText.error(
               l10n.missingFilesUnregisteredFolder,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+              style: theme.textTheme.bodySmall,
+              iconSize: BifrostSpace.s16,
+              maxLines: 1,
             ),
         ],
       ),
-      isThreeLine: fromUnregisteredFolder,
       // AF-02: what to do about a record is decided on the record's own detail
       // view, where deletion lives. Nothing is removed from here.
       trailing: TextButton(
