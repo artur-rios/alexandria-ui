@@ -12,6 +12,7 @@ import '../../catalog/presentation/catalog_search_view.dart';
 import '../../catalog/presentation/file_tiles.dart';
 import '../../shell/presentation/async_state_view.dart';
 import '../../shell/presentation/icon_beside_text.dart';
+import '../../shell/presentation/shell_empty_view.dart';
 import '../application/library_view_controller.dart';
 import '../domain/library.dart';
 import 'libraries_view.dart';
@@ -507,8 +508,10 @@ class _Contents extends ConsumerWidget {
       // a folder that has never been indexed. Saying "nothing in this folder"
       // there describes the disk, which the owner can see is not true.
       emptyBuilder: (context) => ShellStateScroll(
-        child: BifrostEmptyState(
-          title: path.isEmpty ? l10n.libraryEmptyRoot : l10n.libraryEmptyFolder,
+        child: ShellEmptyView(
+          message: path.isEmpty
+              ? l10n.libraryEmptyRoot
+              : l10n.libraryEmptyFolder,
         ),
       ),
       builder: (context, folder) {
@@ -639,8 +642,8 @@ class _NoneOfType extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
 
-    return BifrostEmptyState(
-      title: type.noneInThisFolder(l10n),
+    return ShellEmptyView(
+      message: type.noneInThisFolder(l10n),
       action: FilledButton.icon(
         onPressed: () =>
             ref.read(libraryViewPreferencesProvider.notifier).filterTo(null),

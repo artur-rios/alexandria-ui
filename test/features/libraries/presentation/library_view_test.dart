@@ -29,6 +29,7 @@ import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
 import 'package:alexandria_ui/features/shell/presentation/async_state_view.dart';
 import 'package:alexandria_ui/features/shell/presentation/confirmation_dialog.dart';
 import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
+import 'package:alexandria_ui/features/shell/presentation/shell_empty_view.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
 import 'package:alexandria_ui/features/viewers/presentation/document_viewer_screen.dart';
 import 'package:bifrost_ui/bifrost_ui.dart';
@@ -1357,14 +1358,14 @@ void main() {
     }
   });
 
-  group('empty states, drawn from Bifrost', () {
+  group('empty states, one sentence each', () {
     for (final (name, folders, filtered) in [
       ('AnEmptyLibrary', const <String>[], false),
       ('AnEmptyFolder', const ['empty'], false),
       ('NoFileOfTheChosenType', const <String>[], true),
     ]) {
       testWidgets(
-        'Given${name}_WhenDrawn_ThenItIsBifrostsEmptyStateWithTodaysWords',
+        'Given${name}_WhenDrawn_ThenItIsTheShellsEmptyViewWithTodaysWords',
         (tester) async {
           await open(
             tester,
@@ -1397,7 +1398,7 @@ void main() {
               : l10n.libraryEmptyFolder;
           final state = find.ancestor(
             of: inView(find.text(sentence)),
-            matching: find.byType(BifrostEmptyState),
+            matching: find.byType(ShellEmptyView),
           );
           expect(state, findsOneWidget);
           if (filtered) {
