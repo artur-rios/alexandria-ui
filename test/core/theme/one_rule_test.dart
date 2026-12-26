@@ -27,9 +27,9 @@ void main() {
         'the purge deletes files from the disk: the destructive look',
     'lib/features/shell/presentation/button_looks.dart':
         "two looks: the destructive one of every caller (the editor's "
-        "Discard first), and the outlined button on the viewers' black "
-        "surround (the failure view's Rescan), in the surround's "
-        'onSurround',
+        "Discard first), and the outlined button on the viewers' and the "
+        "video player's black surround (the failure views' Rescan, the "
+        "video's Start over), in the surround's onSurround",
   };
 
   /// What no file may write, and why.

@@ -32,7 +32,9 @@ PlaybackColors _playback(ThemeData theme) => theme.extension<PlaybackColors>()!;
 final List<_Pair> _pairs = [
   (
     name: 'onSurround on surround',
-    where: "the players' and viewers' words and controls on the black surround",
+    where:
+        "the players' and viewers' words and controls on the black surround: "
+        "the video's resume prompt and failure, and their outlined buttons",
     foreground: (theme) => _playback(theme).onSurround,
     background: (theme) => _playback(theme).surround,
     minimum: _text,
@@ -151,11 +153,21 @@ final List<_Pair> _pairs = [
   (
     name: 'accent on surround',
     where:
-        "the loading indicator on the viewers' black surround, the image "
-        "viewer's Next button's fill on it, and the focus ring of the "
-        "failure view's Rescan button on it (surroundOutlinedButtonStyle)",
+        "the loading indicator on the viewers' and the video player's black "
+        "surround, the image viewer's Next button's fill and the video's "
+        "Resume fill on it, and the focus ring of the failure views' Rescan "
+        "and the video's Start over on it (surroundOutlinedButtonStyle)",
     foreground: (theme) => _bifrost(theme).accent,
     background: (theme) => _playback(theme).surround,
+    minimum: _icon,
+  ),
+  (
+    name: 'fieldBorder on surface',
+    where:
+        "the unfilled track of the video's seek (the theme's slider), on its "
+        'controls',
+    foreground: (theme) => _bifrost(theme).fieldBorder,
+    background: (theme) => _bifrost(theme).surface,
     minimum: _icon,
   ),
   (
@@ -184,7 +196,11 @@ final List<_Pair> _pairs = [
 /// The three surfaces a line of words sits on, and where.
 final List<(String, String, Color Function(ThemeData theme))> _surfaces = [
   ('background', 'the page', (theme) => _bifrost(theme).background),
-  ('surface', 'a dialog or menu in dark', (theme) => _bifrost(theme).surface),
+  (
+    'surface',
+    "a dialog or menu in dark, the video's controls",
+    (theme) => _bifrost(theme).surface,
+  ),
   ('container', 'a fill on a card', (theme) => _bifrost(theme).container),
   (
     'card',

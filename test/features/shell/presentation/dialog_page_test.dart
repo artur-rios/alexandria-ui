@@ -20,6 +20,7 @@ void main() {
     bool compactBar = false,
     bool inset = true,
     Color? background,
+    bool showsBar = true,
     String title = 'Collections',
     List<Widget>? actions,
   }) async {
@@ -47,6 +48,7 @@ void main() {
             compactBar: compactBar,
             inset: inset,
             background: background,
+            showsBar: showsBar,
             body: const SizedBox.expand(key: bodyKey),
           ),
         ),
@@ -228,5 +230,38 @@ void main() {
     expect(body.right, 1280);
     expect(body.top, tester.getRect(bar()).bottom);
     expect(body.bottom, 800);
+  });
+
+  // The video player's full screen (FR-PL-02): the bar goes, and the body
+  // stays where it was, with whatever it holds.
+  testWidgets('GivenAPageWhoseBarIsHidden_WhenDrawn'
+      '_ThenTheBodyFillsTheWindowOnItsGroundAndKeepsItsState', (tester) async {
+    final surround = PlaybackColors.standard.surround;
+    await pump(tester, inset: false, compactBar: true, background: surround);
+    final shown = tester.element(find.byKey(bodyKey));
+
+    await pump(
+      tester,
+      inset: false,
+      compactBar: true,
+      background: surround,
+      showsBar: false,
+    );
+
+    expect(bar(), findsNothing);
+    expect(
+      tester.getRect(find.byKey(bodyKey)),
+      Offset.zero & const Size(1280, 800),
+    );
+    expect(tester.element(find.byKey(bodyKey)), same(shown));
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+      surround,
+    );
+
+    await pump(tester, inset: false, compactBar: true, background: surround);
+
+    expect(bar(), findsOneWidget);
+    expect(tester.element(find.byKey(bodyKey)), same(shown));
   });
 }

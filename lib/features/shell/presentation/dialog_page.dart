@@ -23,7 +23,8 @@ import 'package:material_ui/material_ui.dart';
 /// The page is drawn on `BifrostColors.background` unless it is given a
 /// [background] of its own: the comic and image viewers' black surround,
 /// which is the file's ground and not a surface of the theme's. The bar stays
-/// the application's either way.
+/// the application's either way. The video player's full screen hides the
+/// bar ([showsBar]), and the body stays where it is, with its state.
 ///
 /// The page and not the route: each screen keeps its `showDialog` and its
 /// `Dialog.fullscreen`, so its ways out (Escape, the close button) and what
@@ -38,6 +39,7 @@ class DialogPage extends StatelessWidget {
     this.compactBar = false,
     this.inset = true,
     this.background,
+    this.showsBar = true,
     super.key,
   });
 
@@ -62,6 +64,11 @@ class DialogPage extends StatelessWidget {
   /// viewer's surround (`PlaybackColors.surround`).
   final Color? background;
 
+  /// Whether the bar is drawn: false while a video fills the window
+  /// (FR-PL-02). The body keeps its place in the page either way, so
+  /// whatever it holds (a playing video's surface) keeps its state.
+  final bool showsBar;
+
   /// The page's content.
   final Widget body;
 
@@ -71,20 +78,22 @@ class DialogPage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: background ?? BifrostColors.of(context).background,
-      appBar: bifrostPageBar(
-        context,
-        AppBar(
-          leading: leading,
-          title: title,
-          actions: actions,
-          // Its own height and title style, which the page bar keeps: the
-          // standard form at every width.
-          toolbarHeight: compactBar ? kToolbarHeight : null,
-          titleTextStyle: compactBar
-              ? Theme.of(context).appBarTheme.titleTextStyle
-              : null,
-        ),
-      ),
+      appBar: showsBar
+          ? bifrostPageBar(
+              context,
+              AppBar(
+                leading: leading,
+                title: title,
+                actions: actions,
+                // Its own height and title style, which the page bar keeps:
+                // the standard form at every width.
+                toolbarHeight: compactBar ? kToolbarHeight : null,
+                titleTextStyle: compactBar
+                    ? Theme.of(context).appBarTheme.titleTextStyle
+                    : null,
+              ),
+            )
+          : null,
       body: inset
           ? Padding(
               // No padding at the bottom: a list runs to the window's edge

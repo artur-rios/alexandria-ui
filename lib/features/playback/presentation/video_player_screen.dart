@@ -10,6 +10,9 @@ import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../../../core/theme/playback_colors.dart';
 import '../../catalog/domain/catalog_file.dart';
+import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/button_looks.dart';
+import '../../shell/presentation/dialog_page.dart';
 import '../application/video_playback_controller.dart';
 import '../domain/media_player.dart';
 import 'video_surface.dart';
@@ -19,6 +22,10 @@ import 'video_surface.dart';
 /// A full-screen dialog: watching something is what the owner is doing, not
 /// something they do beside a listing, and full-screen toggling (FR-PL-02) is
 /// then a matter of hiding the controls rather than of moving the surface.
+///
+/// Drawn as the viewers are: a page with Material's toolbar height on the
+/// black surround (`PlaybackColors`), which is the picture's ground in both
+/// themes, under the application's own bar and controls.
 class VideoPlayerScreen extends ConsumerStatefulWidget {
   /// Creates the screen.
   const VideoPlayerScreen({super.key});
@@ -77,26 +84,24 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
         },
         child: Focus(
           autofocus: true,
-          child: Scaffold(
-            backgroundColor: context.playbackColors.surround,
-            appBar: state.isFullScreen
-                ? null
-                : AppBar(
-                    title: Text(state.file?.name ?? ''),
-                    leading: IconButton(
-                      icon: const Icon(Icons.close),
-                      tooltip: AppLocalizations.of(context).videoClose,
-                      onPressed: () async {
-                        await controller.close();
-                        if (context.mounted) Navigator.of(context).pop();
-                      },
-                    ),
-                  ),
+          child: DialogPage(
+            compactBar: true,
+            inset: false,
+            background: context.playbackColors.surround,
+            // Full screen hides the bar, and the picture stays where it is.
+            showsBar: !state.isFullScreen,
+            title: Text(state.file?.name ?? ''),
+            leading: IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: AppLocalizations.of(context).videoClose,
+              onPressed: () async {
+                await controller.close();
+                if (context.mounted) Navigator.of(context).pop();
+              },
+            ),
             body: switch (state.stage) {
               VideoStage.offeringResume => const _ResumePrompt(),
-              VideoStage.opening => const Center(
-                child: CircularProgressIndicator(),
-              ),
+              VideoStage.opening => const ShellLoadingView(),
               VideoStage.failed => const _PlaybackFailed(),
               VideoStage.closed => const SizedBox.shrink(),
               VideoStage.playing => const _Player(),
@@ -150,12 +155,17 @@ class _Controls extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final colours = BifrostColors.of(context);
     final state = ref.watch(videoPlaybackControllerProvider);
     final controller = ref.read(videoPlaybackControllerProvider.notifier);
     final duration = state.status.duration;
+    final times = theme.textTheme.bodySmall?.copyWith(color: colours.muted);
 
+    // The theme's surface: the panel tone Bifrost's slider is drawn for, its
+    // unfilled track 3:1 or more there. The seek is the theme's slider, and
+    // nothing about it is styled here.
     return Material(
-      color: theme.colorScheme.surfaceContainerHigh,
+      color: colours.surface,
       child: Padding(
         padding: const EdgeInsets.all(BifrostSpace.s8),
         child: Column(
@@ -163,7 +173,7 @@ class _Controls extends ConsumerWidget {
           children: [
             Row(
               children: [
-                Text(_formatted(state.status.position)),
+                Text(_formatted(state.status.position), style: times),
                 Expanded(
                   child: Slider(
                     value: _sliderValue(state.status.position, duration),
@@ -173,7 +183,10 @@ class _Controls extends ConsumerWidget {
                               unawaited(controller.seekTo(duration * value)),
                   ),
                 ),
-                Text(duration == null ? '--:--' : _formatted(duration)),
+                Text(
+                  duration == null ? '--:--' : _formatted(duration),
+                  style: times,
+                ),
               ],
             ),
             Wrap(
@@ -327,7 +340,10 @@ class _ResumePrompt extends ConsumerWidget {
     final controller = ref.read(videoPlaybackControllerProvider.notifier);
     final at = state.resumeFrom ?? Duration.zero;
 
-    return Center(
+    // Drawn on the surround, black in both themes: its words are
+    // `onSurround`, and so is the outlined button (Decision 6). The filled
+    // button's accent fill reads on black as it is.
+    return ShellStateScroll(
       child: Padding(
         padding: const EdgeInsets.all(BifrostSpace.s32),
         child: Column(
@@ -343,9 +359,11 @@ class _ResumePrompt extends ConsumerWidget {
             const SizedBox(height: BifrostSpace.s24),
             Wrap(
               spacing: BifrostSpace.s16,
+              runSpacing: BifrostSpace.s16,
               alignment: WrapAlignment.center,
               children: [
                 OutlinedButton(
+                  style: surroundOutlinedButtonStyle(context),
                   onPressed: () => unawaited(controller.startOver()),
                   child: Text(l10n.videoStartOver),
                 ),
@@ -372,51 +390,62 @@ class _PlaybackFailed extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final state = ref.watch(videoPlaybackControllerProvider);
+    final onSurround = context.playbackColors.onSurround;
 
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(BifrostSpace.s32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              state.isMissing ? Icons.search_off : Icons.videocam_off_outlined,
-              color: theme.colorScheme.error,
-              size: BifrostSpace.s32,
-            ),
-            const SizedBox(height: BifrostSpace.s16),
-            Text(
-              // AF-01 and AF-02 are different problems with different answers,
-              // so they read differently.
-              state.isMissing ? l10n.videoFileMissing : l10n.videoCannotDecode,
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: context.playbackColors.onSurround,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            if (state.failure case final failure?) ...[
-              const SizedBox(height: BifrostSpace.s8),
-              Text(
-                failure.localizedMessage(l10n),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: context.playbackColors.onSurround,
+    // Drawn as the comic and image viewers draw their failure on the same
+    // surround (`ViewerFailureView`): the same tokens and measure, the icon
+    // and the words in `onSurround`, the button in the surround's look
+    // (Decision 6), and scrolling where it is taller than its room.
+    return ShellStateScroll(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: BifrostSizes.formMax),
+        child: Padding(
+          padding: const EdgeInsets.all(BifrostSpace.s24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ExcludeSemantics(
+                child: Icon(
+                  state.isMissing
+                      ? Icons.search_off
+                      : Icons.videocam_off_outlined,
+                  color: onSurround,
                 ),
+              ),
+              const SizedBox(height: BifrostSpace.s12),
+              Text(
+                // AF-01 and AF-02 are different problems with different
+                // answers, so they read differently.
+                state.isMissing
+                    ? l10n.videoFileMissing
+                    : l10n.videoCannotDecode,
+                style: theme.textTheme.bodyMedium?.copyWith(color: onSurround),
                 textAlign: TextAlign.center,
               ),
+              if (state.failure case final failure?) ...[
+                const SizedBox(height: BifrostSpace.s8),
+                Text(
+                  failure.localizedMessage(l10n),
+                  style: theme.textTheme.bodySmall?.copyWith(color: onSurround),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+              // AF-01 offers the re-scan; AF-02 has nothing to offer, because
+              // a format the engine cannot read is not fixed by indexing
+              // again.
+              if (state.isMissing) ...[
+                const SizedBox(height: BifrostSpace.s16),
+                OutlinedButton.icon(
+                  style: surroundOutlinedButtonStyle(context),
+                  onPressed: () => ref
+                      .read(indexRunsControllerProvider.notifier)
+                      .startRefresh(),
+                  icon: const Icon(Icons.autorenew),
+                  label: Text(l10n.detailsRescan),
+                ),
+              ],
             ],
-            // AF-01 offers the re-scan; AF-02 has nothing to offer, because a
-            // format the engine cannot read is not fixed by indexing again.
-            if (state.isMissing) ...[
-              const SizedBox(height: BifrostSpace.s24),
-              OutlinedButton.icon(
-                onPressed: () => ref
-                    .read(indexRunsControllerProvider.notifier)
-                    .startRefresh(),
-                icon: const Icon(Icons.autorenew),
-                label: Text(l10n.detailsRescan),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );

@@ -47,16 +47,16 @@ ButtonStyle destructiveButtonStyle(BuildContext context, ButtonKind kind) {
   };
 }
 
-/// The look of an outlined button drawn on the viewers' black surround, and
-/// of nothing else: its label, glyph and edge are the surround's own
-/// `onSurround` (`PlaybackColors`).
+/// The look of an outlined button drawn on the viewers' and the video
+/// player's black surround, and of nothing else: its label, glyph and edge
+/// are the surround's own `onSurround` (`PlaybackColors`).
 ///
 /// The fourth named exception to the one rule (`one_rule_test.dart`). The
 /// surround is the application's own artwork, black in both themes, and no
 /// surface of Bifrost's: there the theme's label (the text colour) is
 /// near-black on black in the light theme (Decision 6). Its edge is
 /// `onSurround` in every state; it is meant for a button that is never
-/// disabled (the failure view's Rescan).
+/// disabled (the failure views' Rescan, the video's Start over).
 ButtonStyle surroundOutlinedButtonStyle(BuildContext context) {
   final foreground = context.playbackColors.onSurround;
 
