@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsFlag;
+
 import 'package:alexandria_ui/core/theme/breakpoints.dart';
 import 'package:alexandria_ui/features/shell/presentation/brand.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_navigation_panel.dart';
@@ -14,15 +16,8 @@ void main() {
   Finder inBrand(Finder finder) =>
       find.descendant(of: brand(), matching: finder);
 
-  /// The square kept for the mark.
-  Finder mark() => inBrand(
-    find.byWidgetPredicate(
-      (widget) =>
-          widget is SizedBox &&
-          widget.width == AlexandriaBrand.markSize &&
-          widget.height == AlexandriaBrand.markSize,
-    ),
-  );
+  /// The mark's picture, in its square.
+  Finder mark() => inBrand(find.byType(Image));
 
   /// Where the glyph of [icon] is centred, across the menu.
   double iconCentre(WidgetTester tester, IconData icon) => tester
@@ -47,6 +42,8 @@ void main() {
         await tester.pumpShell(surfaceSize: size);
 
         expect(mark(), findsOneWidget);
+        expect(tester.widget<Image>(mark()).image, alexandriaMark);
+        expect(alexandriaMark, const AssetImage('assets/brand/mark.png'));
         expect(tester.getSize(mark()), const Size.square(32));
         expect(AlexandriaBrand.markSize, 32);
         expect(
@@ -78,6 +75,8 @@ void main() {
         await tester.pumpShell(surfaceSize: size);
 
         expect(find.bySemanticsLabel('Alexandria'), findsOneWidget);
+        expect(tester.widget<Image>(mark()).excludeFromSemantics, isTrue);
+        expect(find.semantics.byFlag(SemanticsFlag.isImage), findsNothing);
         expect(
           inBrand(find.byType(Tooltip)),
           findsNothing,

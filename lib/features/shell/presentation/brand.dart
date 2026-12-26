@@ -5,6 +5,12 @@ import '../../../core/l10n/generated/app_localizations.dart';
 import '../../../core/theme/breakpoints.dart';
 import 'shell_navigation_panel.dart';
 
+/// Alexandria's mark: the A with its shelf on the dark tile, copied from
+/// Bifrost's rendered logo set (`logos/alexandria/dist/flutter`) into
+/// `assets/brand/` (`mark.png`, with its 2.0x and 3.0x variants). The tile is
+/// the same in both themes, so one image serves the light and the dark one.
+const ImageProvider alexandriaMark = AssetImage('assets/brand/mark.png');
+
 /// Alexandria's mark and name, at the head of the left menu (Decision 9).
 ///
 /// The shell lays it out as wide as the menu and keeps it there while the
@@ -18,8 +24,7 @@ class AlexandriaBrand extends StatelessWidget {
   /// Creates the brand.
   const AlexandriaBrand({super.key});
 
-  /// The side of the mark's square, kept for the mark from the start so that
-  /// putting it in moves nothing.
+  /// The side of the mark's square.
   static const double markSize = 32;
 
   @override
@@ -28,8 +33,14 @@ class AlexandriaBrand extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final colour = BifrostColors.of(context).text;
     final tier = Breakpoint.from(context);
-    // Empty until the mark's picture is in (Task 11).
-    const mark = SizedBox.square(dimension: markSize);
+    // Decoration: the name says what the mark would, so a screen reader
+    // reads one thing.
+    const mark = Image(
+      image: alexandriaMark,
+      width: markSize,
+      height: markSize,
+      excludeFromSemantics: true,
+    );
 
     final Widget drawn;
     if (tier.usesExtendedNavigation) {

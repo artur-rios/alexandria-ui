@@ -2,6 +2,7 @@ import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/theme/breakpoints.dart';
 import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
+import 'package:alexandria_ui/features/shell/presentation/brand.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -64,6 +65,9 @@ import '../../../support/shell_harness.dart';
 /// and the panel's own names are two short words rather than the nine labels
 /// it used to carry.
 ///
+/// The brand's mark is loaded before each picture is taken, so that every
+/// image shows it whatever ran before.
+///
 /// Regenerate with `flutter test --update-goldens`, and look at the images.
 void main() {
   const surfaces = <String, Size>{
@@ -101,6 +105,16 @@ void main() {
                 ),
               ),
             ],
+          );
+
+          // A widget test does not wait for an asset to decode: without this
+          // the mark shows in the images only after an earlier test in the
+          // run has loaded it (Decision 24).
+          await tester.runAsync(
+            () => precacheImage(
+              alexandriaMark,
+              tester.element(find.byType(ShellScreen)),
+            ),
           );
 
           container
