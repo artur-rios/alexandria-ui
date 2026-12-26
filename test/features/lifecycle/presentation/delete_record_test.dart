@@ -203,6 +203,23 @@ void main() {
     );
 
     testWidgets(
+      'GivenAFile_WhenItsDeleteIsAsked_ThenTheNoticeOnDiskIsAReassurance',
+      (tester) async {
+        // The file on disk is not affected: said as a reassurance, not a failure.
+        await openDetails(tester);
+
+        await tester.tap(find.text(messages(tester).deleteFile).last);
+        await tester.pumpAndSettle();
+
+        final notice = tester
+            .widget<ConfirmationDialog>(find.byType(ConfirmationDialog))
+            .fileOnDiskNotice!;
+        expect(notice.words, messages(tester).deleteFileOnDisk);
+        expect(notice.kind, NoticeKind.reassurance);
+      },
+    );
+
+    testWidgets(
       'GivenABookmark_WhenItsDeleteIsAsked_ThenTheConfirmationIsDestructive',
       (tester) async {
         await openBookmarks(tester);

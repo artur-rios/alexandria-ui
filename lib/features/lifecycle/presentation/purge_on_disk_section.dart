@@ -75,15 +75,26 @@ class PurgeOnDiskSection extends ConsumerWidget {
           ),
         ),
 
-        // AF-02, AF-03, and AF-04, said where the action was taken, as a
-        // failure's line: its icon beside its words.
+        // AF-02, AF-03, and AF-04, said where the action was taken, its
+        // icon beside its words. The record went and no file was on disk:
+        // a warning. The disk failed, the file was gone, the core refused:
+        // a failure's line.
         if (_messageFor(purge, l10n) case final message?) ...[
           const SizedBox(height: BifrostSpace.s8),
-          IconBesideText.error(
-            message,
-            style: theme.textTheme.bodySmall,
-            iconSize: BifrostSpace.s16,
-          ),
+          if (purge.notice == PurgeNotice.nothingOnDisk)
+            IconBesideText(
+              text: message,
+              icon: Icons.warning_amber,
+              colour: BifrostColors.of(context).warning,
+              style: theme.textTheme.bodySmall,
+              iconSize: BifrostSpace.s16,
+            )
+          else
+            IconBesideText.error(
+              message,
+              style: theme.textTheme.bodySmall,
+              iconSize: BifrostSpace.s16,
+            ),
         ],
       ],
     );
@@ -107,7 +118,10 @@ class PurgeOnDiskSection extends ConsumerWidget {
           ? '${l10n.purgeOnDiskMessage(file.path)} ${l10n.deleteFileInUse}'
           : l10n.purgeOnDiskMessage(file.path),
       confirmLabel: l10n.purgeOnDiskAction,
-      fileOnDiskNotice: l10n.purgeOnDiskIrreversible,
+      fileOnDiskNotice: FileOnDiskNotice(
+        l10n.purgeOnDiskIrreversible,
+        kind: NoticeKind.warning,
+      ),
       destructive: true,
     );
     if (!confirmed) return;

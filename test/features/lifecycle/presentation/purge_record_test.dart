@@ -156,6 +156,22 @@ void main() {
       },
     );
 
+    testWidgets(
+      'GivenAFileRecord_WhenAPurgeIsAsked_ThenTheNoticeOnDiskIsAReassurance',
+      (tester) async {
+        // The file on disk is not removed: said as a reassurance, not a failure.
+        await openDeleted(tester, file: elapsed);
+
+        await askToPurge(tester);
+
+        final notice = tester
+            .widget<ConfirmationDialog>(find.byType(ConfirmationDialog))
+            .fileOnDiskNotice!;
+        expect(notice.words, messages(tester).purgeRecordOnDisk);
+        expect(notice.kind, NoticeKind.reassurance);
+      },
+    );
+
     // Steps 3 to 6.
     testWidgets('GivenTheConfirmation_WhenItIsAccepted_ThenTheCoreIsCalled', (
       tester,

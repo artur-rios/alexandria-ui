@@ -5,6 +5,34 @@ import '../../../core/l10n/generated/app_localizations.dart';
 import 'button_looks.dart';
 import 'icon_beside_text.dart';
 
+/// What a confirmation's notice on disk says, which decides how it is drawn.
+///
+/// Stated by the caller with the words, so that a notice is never drawn as
+/// a failure for want of a choice.
+enum NoticeKind {
+  /// The file on disk is spared ("not affected", "not removed"): an info
+  /// glyph beside words in the dialog's text colour.
+  reassurance,
+
+  /// The disk loses something for good ("This cannot be undone."): the
+  /// warning glyph in the warning colour beside words in the dialog's text
+  /// colour.
+  warning,
+}
+
+/// What happens to the file on disk, said under a confirmation's message:
+/// its [words], and the [kind] of thing they say.
+class FileOnDiskNotice {
+  /// Creates the notice; its [kind] is always stated.
+  const FileOnDiskNotice(this.words, {required this.kind});
+
+  /// What it says.
+  final String words;
+
+  /// Whether it reassures or warns, which decides its glyph and colour.
+  final NoticeKind kind;
+}
+
 /// The modal every destructive action goes through (FR-UX-10, BR-07).
 ///
 /// One dialog for the whole application rather than one per use case, so that
@@ -53,7 +81,7 @@ class ConfirmationDialog extends StatelessWidget {
   ///
   /// `null` when the action is catalog-only, which is itself the answer
   /// FR-UX-10 asks for: a dialog with no notice is a dialog about a record.
-  final String? fileOnDiskNotice;
+  final FileOnDiskNotice? fileOnDiskNotice;
 
   /// Presents the dialog over [context] and resolves to what the owner chose.
   ///
@@ -64,7 +92,7 @@ class ConfirmationDialog extends StatelessWidget {
     required String title,
     required String message,
     required String confirmLabel,
-    String? fileOnDiskNotice,
+    FileOnDiskNotice? fileOnDiskNotice,
     required bool destructive,
   }) async =>
       // Left by the barrier or by Escape as before: the route keeps the
@@ -99,10 +127,20 @@ class ConfirmationDialog extends StatelessWidget {
           Text(message),
           if (notice != null) ...[
             const SizedBox(height: BifrostSpace.s16),
-            // What the disk loses, said as a failure's line is: its icon
-            // beside its words, so the colour does not carry it alone.
-            IconBesideText.error(
-              notice,
+            // What happens on disk, drawn by what it says: a reassurance or
+            // a warning, never a failure. The glyph says which, so the
+            // colour does not carry it alone; the words keep the dialog's
+            // own text colour.
+            IconBesideText(
+              text: notice.words,
+              icon: switch (notice.kind) {
+                NoticeKind.reassurance => Icons.info_outline,
+                NoticeKind.warning => Icons.warning_amber,
+              },
+              colour: switch (notice.kind) {
+                NoticeKind.reassurance => BifrostColors.of(context).info,
+                NoticeKind.warning => BifrostColors.of(context).warning,
+              },
               style: theme.textTheme.bodySmall,
               iconSize: BifrostSpace.s16,
             ),

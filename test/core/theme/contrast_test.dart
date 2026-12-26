@@ -187,6 +187,24 @@ final List<_Pair> _pairs = [
     minimum: _icon,
   ),
   (
+    name: 'info on the dialog',
+    where:
+        "the icon of a confirmation's reassuring notice on disk (the file is "
+        'not affected, not removed)',
+    foreground: (theme) => _bifrost(theme).info,
+    background: (theme) => theme.dialogTheme.backgroundColor!,
+    minimum: _icon,
+  ),
+  (
+    name: 'warning on the dialog',
+    where:
+        "the icon of a confirmation's warning on disk (this cannot be "
+        "undone), and of the purge's answer that no file was on disk",
+    foreground: (theme) => _bifrost(theme).warning,
+    background: (theme) => theme.dialogTheme.backgroundColor!,
+    minimum: _icon,
+  ),
+  (
     name: 'accent on background',
     where: "the search's highlighted term",
     foreground: (theme) => _bifrost(theme).accent,

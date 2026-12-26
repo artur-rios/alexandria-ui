@@ -9,9 +9,11 @@ import 'package:material_ui/material_ui.dart';
 /// alone: a failure, a refusal, a pause, something waiting for the owner.
 /// The icon is the state's (`Icons.error_outline` in `BifrostColors.error`
 /// for a failure, `Icons.warning_amber` in `BifrostColors.warning` for a
-/// warning), so the state is told by its shape as well as its colour. Use it
-/// wherever such a line is drawn in a page, a list row or a dialog; a state
-/// view of its own (a whole page that failed) is `ShellFailureView`.
+/// warning, `Icons.info_outline` in `BifrostColors.info` for a reassurance),
+/// so the state is told by its shape as well as its colour. Only a failure
+/// colours its words too; any other keeps the words in the text colour.
+/// Use it wherever such a line is drawn in a page, a list row or a dialog; a
+/// state view of its own (a whole page that failed) is `ShellFailureView`.
 ///
 /// The icon is centred on the words' first line however the text is scaled,
 /// and is not read out: the words already say it. [iconSize] is

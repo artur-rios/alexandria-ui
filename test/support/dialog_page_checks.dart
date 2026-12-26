@@ -145,6 +145,31 @@ extension DialogPageChecks on WidgetTester {
     );
     expect(words.text.style?.color, error);
   }
+
+  /// Expects [message] in [screen] to be drawn as a line that is not a
+  /// failure: an `IconBesideText` with [icon] in [iconColour], beside words
+  /// in [wordsColour] (the surface's own text colour), at [iconSize].
+  void expectALine(
+    Type screen,
+    String message, {
+    required IconData icon,
+    required Color iconColour,
+    required Color wordsColour,
+    double iconSize = BifrostSpace.s20,
+  }) {
+    final line = inPage(screen, find.widgetWithText(IconBesideText, message));
+    expect(line, findsOneWidget);
+    final drawn = widget<Icon>(
+      find.descendant(of: line, matching: find.byType(Icon)),
+    );
+    expect(drawn.icon, icon);
+    expect(drawn.color, iconColour);
+    expect(drawn.size, iconSize);
+    final words = widget<RichText>(
+      find.descendant(of: line, matching: find.byType(RichText)).last,
+    );
+    expect(words.text.style?.color, wordsColour);
+  }
 }
 
 /// Sets the text to [scale] times its size until the test ends.

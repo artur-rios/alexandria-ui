@@ -49,7 +49,10 @@ class DeleteFileButton extends ConsumerWidget {
           ? '${l10n.deleteFileMessage(name)} ${l10n.deleteFileInUse}'
           : l10n.deleteFileMessage(name),
       confirmLabel: l10n.deleteFile,
-      fileOnDiskNotice: l10n.deleteFileOnDisk,
+      fileOnDiskNotice: FileOnDiskNotice(
+        l10n.deleteFileOnDisk,
+        kind: NoticeKind.reassurance,
+      ),
       destructive: true,
     );
     if (!confirmed) return;

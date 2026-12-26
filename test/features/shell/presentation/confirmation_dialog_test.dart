@@ -20,7 +20,7 @@ void main() {
     String title = 'Delete “Blade Runner”?',
     String message = 'The record for “Blade Runner” will be removed.',
     String confirmLabel = 'Delete',
-    String? fileOnDiskNotice,
+    FileOnDiskNotice? fileOnDiskNotice,
     bool destructive = true,
     Locale? locale,
     ThemeMode themeMode = ThemeMode.light,
@@ -86,7 +86,10 @@ void main() {
     (tester) async {
       await open(
         tester,
-        fileOnDiskNotice: 'The file will be deleted from disk.',
+        fileOnDiskNotice: const FileOnDiskNotice(
+          'The file will be deleted from disk.',
+          kind: NoticeKind.warning,
+        ),
       );
 
       expect(find.text('The file will be deleted from disk.'), findsOneWidget);
@@ -304,41 +307,59 @@ void main() {
     });
   }
 
-  testWidgets('GivenTheFileOnDiskNotice_WhenTheConfirmationIsDrawn'
-      '_ThenItIsAnErrorIconBesideItsWords', (tester) async {
-    await open(
-      tester,
-      theme: AppTheme.light,
-      fileOnDiskNotice: 'The file will be deleted from disk.',
-    );
+  // The notice is drawn by what it says, and the caller says which: a
+  // reassurance is not a failure, and neither is a warning.
+  for (final (kind, given, then, icon) in [
+    (NoticeKind.reassurance, 'AReassurance', 'AnInfoIcon', Icons.info_outline),
+    (NoticeKind.warning, 'AWarning', 'TheWarningIcon', Icons.warning_amber),
+  ]) {
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      final name = mode == ThemeMode.light ? 'Light' : 'Dark';
+      testWidgets('Given${given}OnDisk_WhenTheConfirmationIsDrawn'
+          '_ThenItIs${then}BesideWordsInTheDialogsTextColour ($name)', (
+        tester,
+      ) async {
+        await open(
+          tester,
+          theme: mode == ThemeMode.light ? AppTheme.light : AppTheme.dark,
+          fileOnDiskNotice: FileOnDiskNotice(
+            'The file on disk is not affected.',
+            kind: kind,
+          ),
+        );
 
-    final line = find.widgetWithText(
-      IconBesideText,
-      'The file will be deleted from disk.',
-    );
-    expect(line, findsOneWidget);
-    final error = BifrostColors.of(tester.element(line)).error;
-    final icon = tester.widget<Icon>(
-      find.descendant(of: line, matching: find.byType(Icon)),
-    );
-    expect(icon.icon, Icons.error_outline);
-    expect(icon.color, error);
-    // Beside a line of small words.
-    expect(icon.size, BifrostSpace.s16);
-    final words = tester.widget<RichText>(
-      find.descendant(of: line, matching: find.byType(RichText)).last,
-    );
-    expect(words.text.style?.color, error);
-    // Under the message, as before.
-    expect(
-      tester.getTopLeft(line).dy,
-      greaterThan(
-        tester
-            .getBottomLeft(
-              find.text('The record for “Blade Runner” will be removed.'),
-            )
-            .dy,
-      ),
-    );
-  });
+        final line = find.widgetWithText(
+          IconBesideText,
+          'The file on disk is not affected.',
+        );
+        expect(line, findsOneWidget);
+        final colours = BifrostColors.of(tester.element(line));
+        final drawn = tester.widget<Icon>(
+          find.descendant(of: line, matching: find.byType(Icon)),
+        );
+        expect(drawn.icon, icon);
+        expect(
+          drawn.color,
+          kind == NoticeKind.reassurance ? colours.info : colours.warning,
+        );
+        // Beside a line of small words.
+        expect(drawn.size, BifrostSpace.s16);
+        final words = tester.widget<RichText>(
+          find.descendant(of: line, matching: find.byType(RichText)).last,
+        );
+        expect(words.text.style?.color, colours.text);
+        // Under the message, as before.
+        expect(
+          tester.getTopLeft(line).dy,
+          greaterThan(
+            tester
+                .getBottomLeft(
+                  find.text('The record for “Blade Runner” will be removed.'),
+                )
+                .dy,
+          ),
+        );
+      });
+    }
+  }
 }

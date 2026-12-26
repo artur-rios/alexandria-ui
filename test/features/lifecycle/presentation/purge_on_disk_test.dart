@@ -162,6 +162,22 @@ void main() {
       },
     );
 
+    testWidgets(
+      'GivenTheAction_WhenItIsPressed_ThenTheNoticeOnDiskIsAWarning',
+      (tester) async {
+        // This cannot be undone: a warning, not a failure.
+        await openDetails(tester);
+
+        await reachTheAction(tester);
+
+        final notice = tester
+            .widget<ConfirmationDialog>(find.byType(ConfirmationDialog))
+            .fileOnDiskNotice!;
+        expect(notice.words, messages(tester).purgeOnDiskIrreversible);
+        expect(notice.kind, NoticeKind.warning);
+      },
+    );
+
     // Steps 3 to 6.
     testWidgets('GivenTheConfirmation_WhenItIsAccepted_ThenTheCoreIsCalled', (
       tester,
@@ -398,11 +414,6 @@ void main() {
 
     for (final (given, outcome, message) in [
       (
-        'NoFileOnDisk',
-        const PurgeOnDiskOutcome.purged(diskFilePresent: false),
-        (AppLocalizations l10n) => l10n.purgeNothingOnDisk,
-      ),
-      (
         'TheDiskFails',
         const PurgeOnDiskOutcome.failed(
           failure: Failure.disk(
@@ -433,6 +444,34 @@ void main() {
         tester.expectAFailuresLine(
           PurgeOnDiskSection,
           message(messages(tester)),
+        );
+      });
+    }
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      final name = mode == ThemeMode.light ? 'Light' : 'Dark';
+      testWidgets('GivenNoFileOnDisk_WhenThePurgeIsAnswered'
+          '_ThenTheAnswerIsAWarningBesideItsWords ($name)', (tester) async {
+        // The record went and the disk had nothing: worth the owner's
+        // attention, not a failure.
+        await openDetails(
+          tester,
+          themeMode: mode,
+          outcome: const PurgeOnDiskOutcome.purged(diskFilePresent: false),
+        );
+
+        await reachTheAction(tester);
+        await confirm(tester);
+
+        final context = tester.element(find.byType(PurgeOnDiskSection));
+        final colours = BifrostColors.of(context);
+        tester.expectALine(
+          PurgeOnDiskSection,
+          messages(tester).purgeNothingOnDisk,
+          icon: Icons.warning_amber,
+          iconColour: colours.warning,
+          wordsColour: colours.text,
+          iconSize: BifrostSpace.s16,
         );
       });
     }

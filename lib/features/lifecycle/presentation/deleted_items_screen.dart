@@ -197,7 +197,10 @@ class _RecordTile extends ConsumerWidget {
       // A bookmark has no file on disk, so a dialog that promised one was
       // spared would be describing something that is not there.
       fileOnDiskNotice: record.kind == DeletedRecordKind.file
-          ? l10n.purgeRecordOnDisk
+          ? FileOnDiskNotice(
+              l10n.purgeRecordOnDisk,
+              kind: NoticeKind.reassurance,
+            )
           : null,
       destructive: true,
     );
