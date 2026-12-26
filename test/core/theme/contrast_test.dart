@@ -162,6 +162,22 @@ final List<_Pair> _pairs = [
     minimum: _icon,
   ),
   (
+    name: 'warning on background',
+    where: "the icon of the player bar's skipped-track notice, in the footer",
+    foreground: (theme) => _bifrost(theme).warning,
+    background: (theme) => _bifrost(theme).background,
+    minimum: _icon,
+  ),
+  (
+    name: 'fieldBorder on background',
+    where:
+        "the unfilled track of the player bar's seek (the theme's slider), "
+        'on the footer',
+    foreground: (theme) => _bifrost(theme).fieldBorder,
+    background: (theme) => _bifrost(theme).background,
+    minimum: _icon,
+  ),
+  (
     name: 'fieldBorder on surface',
     where:
         "the unfilled track of the video's seek (the theme's slider), on its "
@@ -195,13 +211,17 @@ final List<_Pair> _pairs = [
 
 /// The three surfaces a line of words sits on, and where.
 final List<(String, String, Color Function(ThemeData theme))> _surfaces = [
-  ('background', 'the page', (theme) => _bifrost(theme).background),
+  ('background', 'the page, the footer', (theme) => _bifrost(theme).background),
   (
     'surface',
     "a dialog or menu in dark, the video's controls",
     (theme) => _bifrost(theme).surface,
   ),
-  ('container', 'a fill on a card', (theme) => _bifrost(theme).container),
+  (
+    'container',
+    "a fill on a card, the player bar's cover placeholder",
+    (theme) => _bifrost(theme).container,
+  ),
   (
     'card',
     "a card: Home's favourites, the bookmark form",
