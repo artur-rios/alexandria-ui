@@ -28,6 +28,67 @@ List<int> _icoFrames(List<int> bytes) {
   ];
 }
 
+/// The directories, relative to the repository's root and written with `/`,
+/// that the generator's scan leaves out: what a build, a tool or a checkout
+/// writes (none of it is committed), this plan's own scratch and plan, which
+/// name the generator to remove it, and the tests, which name it to check
+/// it is gone.
+const _skippedPaths = {
+  '.git',
+  '.superpowers',
+  '.worktrees',
+  '.idea',
+  '.pub',
+  '.pub-cache',
+  '.dev',
+  'core',
+  'coverage',
+  'dist',
+  'stage',
+  'thumbnails',
+  'docs/superpowers/plans',
+  'test',
+  'linux/flutter/ephemeral',
+  'windows/flutter/ephemeral',
+  'packaging/linux/bundle',
+  'third_party/webview_cef/third/cef',
+  'third_party/webview_cef/macos/third/cef',
+};
+
+/// The directory names skipped wherever they are: what a package's own tool
+/// or build writes beside it.
+const _skippedNames = {'.dart_tool', 'build', 'failures'};
+
+/// The file endings skipped: the logs and the core's built library, which the
+/// repository ignores.
+const _skippedEndings = ['.log', '.so', '.dll'];
+
+/// Every file of the repository the scan reads, relative to its root and
+/// written with `/` on every platform (Windows lists with `\`), less the
+/// directories and files above.
+List<String> _repositoryFiles() {
+  final files = <String>[];
+  void walk(Directory directory) {
+    for (final entity in directory.listSync(followLinks: false)) {
+      var path = entity.path.replaceAll(r'\', '/');
+      if (path.startsWith('./')) path = path.substring(2);
+      final name = path.split('/').last;
+      if (entity is Directory) {
+        if (_skippedPaths.contains(path) || _skippedNames.contains(name)) {
+          continue;
+        }
+        walk(entity);
+      } else if (entity is File &&
+          !_skippedEndings.any((ending) => name.endsWith(ending))) {
+        files.add(path);
+      }
+    }
+  }
+
+  walk(Directory('.'));
+  return files..sort();
+}
+
 void main() {
   group('The icon set', () {
     test('GivenTheIconSetCopiedFromBifrost_WhenEachFileIsRead'
@@ -100,30 +161,13 @@ void main() {
         '_ThenToolsMakeIconsPyIsGoneAndOnlyTheOldSpecNamesIt', () {
       expect(File('tools/make-icons.py').existsSync(), isFalse);
 
-      final named = <String>[];
-      for (final root in [
-        'lib',
-        'packaging',
-        'ci',
-        'windows',
-        'linux',
-        'tools',
-        'pubspec.yaml',
-        'README.md',
-        'CONTRIBUTING.md',
-        'docs/superpowers/specs',
-      ]) {
-        final files = FileSystemEntity.isDirectorySync(root)
-            ? Directory(
-                root,
-              ).listSync(recursive: true).whereType<File>().map((f) => f.path)
-            : [if (File(root).existsSync()) root];
-        for (final path in files) {
-          if (path.contains('/build/') || path.contains('/.')) continue;
-          final text = latin1.decode(File(path).readAsBytesSync());
-          if (text.contains('make-icons')) named.add(path);
-        }
-      }
+      final named = <String>[
+        for (final path in _repositoryFiles())
+          if (latin1
+              .decode(File(path).readAsBytesSync())
+              .contains('make-icons'))
+            path,
+      ];
       expect(named, [
         'docs/superpowers/specs/2026-08-21-tagged-release-publishing-design.md',
       ]);
