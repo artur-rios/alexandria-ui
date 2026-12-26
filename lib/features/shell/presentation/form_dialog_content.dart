@@ -13,6 +13,9 @@ import 'package:material_ui/material_ui.dart';
 /// would throw there. This content is measured by its width alone: the
 /// widest a dialog may be, which the theme's dialog constraints then cap. Its
 /// height is what laying it out gives, inside the dialog's own scroll view.
+///
+/// That content is laid out with unbounded height inside the dialog's scroll
+/// view, so a list there brings its own bounded height.
 class FormDialogContent extends StatelessWidget {
   /// Creates the content holding [child].
   const FormDialogContent({required this.child, super.key});
