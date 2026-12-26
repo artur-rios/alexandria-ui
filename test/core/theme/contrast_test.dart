@@ -19,6 +19,9 @@ typedef _Pair = ({
 /// AA for text.
 const double _text = 4.5;
 
+/// AA for an icon or a control's edge.
+const double _icon = 3;
+
 BifrostColors _bifrost(ThemeData theme) => theme.extension<BifrostColors>()!;
 
 PlaybackColors _playback(ThemeData theme) => theme.extension<PlaybackColors>()!;
@@ -74,6 +77,20 @@ final List<_Pair> _pairs = [
     foreground: (theme) => theme.colorScheme.primary,
     background: (theme) => _bifrost(theme).background,
     minimum: _text,
+  ),
+  (
+    name: "badge's text colour on the badge",
+    where: "the pin on a pinned library's icon in the left menu",
+    foreground: (theme) => theme.badgeTheme.textColor!,
+    background: (theme) => theme.badgeTheme.backgroundColor!,
+    minimum: _icon,
+  ),
+  (
+    name: "rail's selected icon on its indicator",
+    where: "the selected entry's icon in the left menu, on its indicator",
+    foreground: (theme) => theme.navigationRailTheme.selectedIconTheme!.color!,
+    background: (theme) => theme.navigationRailTheme.indicatorColor!,
+    minimum: _icon,
   ),
 ];
 

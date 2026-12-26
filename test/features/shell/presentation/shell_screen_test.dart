@@ -4,7 +4,9 @@ import 'package:alexandria_ui/core/startup/core_unavailable_screen.dart';
 import 'package:alexandria_ui/core/theme/app_theme.dart';
 import 'package:alexandria_ui/core/theme/breakpoints.dart';
 import 'package:alexandria_ui/features/catalog/presentation/catalog_search_view.dart';
+import 'package:alexandria_ui/features/catalog/presentation/home_dashboard.dart';
 import 'package:alexandria_ui/features/libraries/domain/library.dart';
+import 'package:alexandria_ui/features/libraries/presentation/library_view.dart';
 import 'package:alexandria_ui/features/playback/presentation/player_bar.dart';
 import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
 import 'package:alexandria_ui/features/shell/presentation/background_activity_strip.dart';
@@ -22,6 +24,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../support/app_harness.dart';
 import '../../../support/busy_shell.dart';
 import '../../../support/fake_library_gateway.dart';
+import '../../../support/fake_media_player.dart';
 import '../../../support/in_memory_settings_store.dart';
 import '../../../support/shell_harness.dart';
 
@@ -217,7 +220,12 @@ void main() {
   });
 
   group('the room the page keeps (Decision 3)', () {
-    for (final (where, inALibrary) in [('ALibrary', true), ('Home', false)]) {
+    // The content itself, not the stretch under the bar: the gap between
+    // the bar and the page is not room the page has.
+    for (final (where, inALibrary, content) in [
+      ('ALibrary', true, LibraryView),
+      ('Home', false, HomeDashboard),
+    ]) {
       testWidgets(
         'GivenTheMinimumWindowWithMusicPlayingAndARunGoing_When${where}IsOpen'
         '_ThenTheContentKeepsAtLeast430Pixels',
@@ -227,10 +235,16 @@ void main() {
           await tester.startARun(container);
           if (inALibrary) await tester.openLibrary(shelf);
 
-          final room =
-              tester.getBottomLeft(find.byType(ShellContentArea)).dy -
-              tester.getBottomLeft(find.byType(ShellMenuBar)).dy;
-          debugPrint('room under the bar at 1024 x 640 on $where: $room');
+          final page = tester.getRect(find.byType(content));
+          expect(
+            page.top,
+            greaterThanOrEqualTo(
+              tester.getBottomLeft(find.byType(ShellMenuBar)).dy,
+            ),
+            reason: 'the content is under the bar',
+          );
+          final room = page.height;
+          debugPrint('the content at 1024 x 640 on $where: $room');
           expect(room, greaterThanOrEqualTo(430));
           expect(tester.takeException(), isNull);
 
@@ -379,6 +393,28 @@ void main() {
         await tester.pumpAndSettle();
         final strip = tester.state(find.byType(BackgroundActivityStrip));
 
+        // The song, and where in it: a minute and 23 seconds of four.
+        (container.read(audioPlayerProvider) as FakeMediaPlayer).reportPosition(
+          const Duration(seconds: 83),
+          duration: const Duration(minutes: 4),
+        );
+        await tester.pumpAndSettle();
+        final seek = find.descendant(
+          of: find.byType(PlayerBar),
+          matching: find.byType(Slider),
+        );
+        final title = tester
+            .widgetList<Text>(
+              find.descendant(
+                of: find.byType(PlayerBar),
+                matching: find.byType(Text),
+              ),
+            )
+            .first
+            .data;
+        expect(title, isNotEmpty);
+        expect(tester.widget<Slider>(seek).value, 83000);
+
         for (final size in const [
           Size(1280, 800),
           Size(1700, 1000),
@@ -402,12 +438,22 @@ void main() {
             reason: 'the menu scrolled at $at',
           );
           expect(
+            container.read(audioPlaybackControllerProvider).current?.uuid,
+            'track',
+            reason: 'the song at $at',
+          );
+          expect(
             find.descendant(
               of: find.byType(PlayerBar),
-              matching: find.byType(Slider),
+              matching: find.text(title!),
             ),
             findsOneWidget,
-            reason: 'the song at $at',
+            reason: 'the song\'s title at $at',
+          );
+          expect(
+            tester.widget<Slider>(seek).value,
+            83000,
+            reason: 'where in the song at $at',
           );
           expect(
             tester.state(find.byType(BackgroundActivityStrip)),

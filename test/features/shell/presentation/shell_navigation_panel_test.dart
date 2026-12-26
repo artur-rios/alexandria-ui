@@ -8,6 +8,7 @@ import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/libraries/domain/library_gateway.dart';
 import 'package:alexandria_ui/features/playback/presentation/player_bar.dart';
 import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
+import 'package:alexandria_ui/features/shell/presentation/background_activity_strip.dart';
 import 'package:alexandria_ui/features/shell/presentation/brand.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_navigation_panel.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
@@ -698,6 +699,36 @@ void main() {
           expect(glyphColour(tester, Icons.push_pin), badge.textColor);
         },
       );
+
+      // FR-UX-11: an owner on the keyboard sees which entry Tab reached.
+      testWidgets(
+        'GivenTheKeyboardsFocusOnAnEntry_WhenTheMenuIsDrawn_ThenThatEntryAloneShowsTheThemesFocusOverlay',
+        (tester) async {
+          // As the keyboard shows it, whatever input came before.
+          FocusManager.instance.highlightStrategy =
+              FocusHighlightStrategy.alwaysTraditional;
+          addTearDown(
+            () => FocusManager.instance.highlightStrategy =
+                FocusHighlightStrategy.automatic,
+          );
+          await open(tester, [library('Course'), library('Films')]);
+          final overlay = Theme.of(tester.element(panel())).focusColor;
+          expect(overlay.a, greaterThan(0), reason: 'an overlay that shows');
+
+          /// The surface an entry's ink, its focus overlay among it, is
+          /// painted on.
+          RenderObject surfaceOf(String label) =>
+              Material.of(tester.element(entry(label))) as RenderObject;
+
+          expect(surfaceOf('Course'), isNot(paints..rect(color: overlay)));
+
+          Focus.of(tester.element(entry('Course'))).requestFocus();
+          await tester.pumpAndSettle();
+
+          expect(surfaceOf('Course'), paints..rect(color: overlay));
+          expect(surfaceOf('Films'), isNot(paints..rect(color: overlay)));
+        },
+      );
     });
 
     group('a toast for a change that was not saved (Decision 18)', () {
@@ -721,7 +752,27 @@ void main() {
               libraryGatewayProvider.overrideWithValue(gateway),
             ],
           );
+          // The footer at its tallest: the player bar and the strip both
+          // show.
           await tester.playATrack(container);
+          await tester.startARun(container);
+          final footer = find
+              .ancestor(
+                of: find.byType(PlayerBar),
+                matching: find.byType(BifrostPanel),
+              )
+              .first;
+          expect(
+            find.descendant(
+              of: footer,
+              matching: find.byType(BackgroundActivityStrip),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            tester.getSize(find.byType(BackgroundActivityStrip)).height,
+            BackgroundActivityStrip.expandedHeight,
+          );
 
           await openContextMenu(tester, 'Course');
           await tester.tap(find.text('Pin'));
@@ -744,12 +795,14 @@ void main() {
           );
           expect(
             tester.getRect(toast).bottom,
-            lessThanOrEqualTo(tester.getRect(find.byType(PlayerBar)).top),
+            lessThanOrEqualTo(tester.getRect(footer).top),
           );
           expect(
             tester.getSize(toast).width,
             lessThanOrEqualTo(BifrostSizes.dialogMax),
           );
+
+          container.dispose();
         },
       );
 
