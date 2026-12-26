@@ -259,33 +259,26 @@ enum _LanguageOption {
 /// "Check now": asks for the latest release and says what it found, or
 /// opens the update prompt over this dialog when there is one.
 ///
-/// The two answers are toasts through the shell's messenger, under the
-/// dialog's barrier (Decision 18), and are said even when the dialog has
-/// closed while the check ran: what they need is taken before the wait.
+/// The two answers are toasts (Decision 18) through the messenger the
+/// dialog reaches, the shell's: drawn in the shell, under the dialog's
+/// barrier, where the snack bars were. An answer that comes once the dialog
+/// has closed is not said here, as before: the prompt's host still offers an
+/// update.
 Future<void> _checkNow(BuildContext context, WidgetRef ref) async {
   final l10n = AppLocalizations.of(context);
-  // The root navigator's context: it outlives this dialog and reaches the
-  // shell's messenger. The container likewise outlives the dialog's ref.
-  final host = Navigator.of(context, rootNavigator: true).context;
-  final container = ProviderScope.containerOf(context, listen: false);
 
-  await container.read(updateControllerProvider.notifier).checkNow();
+  await ref.read(updateControllerProvider.notifier).checkNow();
+  if (!context.mounted) return;
 
-  final answer = container.read(updateControllerProvider);
-  switch (answer) {
-    // With the dialog gone, the prompt host offers it, as for any check.
+  switch (ref.read(updateControllerProvider)) {
     case UpdateAvailable():
-      if (context.mounted) await UpdateDialog.show(context, ref);
-    case UpdateUpToDate() || UpdateCheckFailed():
-      if (host.mounted) {
-        BifrostToast.show(
-          host,
-          answer is UpdateUpToDate
-              ? l10n.updatesUpToDate
-              : l10n.updatesCheckFailed,
-        );
-      }
-      container.read(updateControllerProvider.notifier).dismiss();
+      await UpdateDialog.show(context, ref);
+    case UpdateUpToDate():
+      BifrostToast.show(context, l10n.updatesUpToDate);
+      ref.read(updateControllerProvider.notifier).dismiss();
+    case UpdateCheckFailed():
+      BifrostToast.show(context, l10n.updatesCheckFailed);
+      ref.read(updateControllerProvider.notifier).dismiss();
     default:
       break;
   }

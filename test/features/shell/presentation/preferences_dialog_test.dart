@@ -8,6 +8,7 @@ import 'package:alexandria_ui/features/shell/presentation/section_heading.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
 import 'package:alexandria_ui/features/updates/application/update_state.dart';
 import 'package:alexandria_ui/features/updates/domain/release_info.dart';
+import 'package:alexandria_ui/features/updates/presentation/update_dialog.dart';
 import 'package:alexandria_ui/features/updates/domain/update_ports.dart';
 import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
@@ -779,62 +780,105 @@ void main() {
     }
   });
 
-  // Decision 18: both answers of "Check now" are toasts, through the shell's
-  // messenger, under the dialog's barrier; and an answer that comes once the
-  // dialog has gone is still said.
+  /// Starts the shell on version 1.2.0 over [source], opens preferences and
+  /// starts a check that waits for the gate it returns.
+  Future<(ProviderContainer, Completer<void>)> checkFromPreferences(
+    WidgetTester tester,
+    _GatedReleaseSource source,
+  ) async {
+    final container = await tester.pumpShell(
+      extraOverrides: [
+        appVersionProvider.overrideWithValue('1.2.0'),
+        releaseSourceProvider.overrideWithValue(source),
+        installKindProbeProvider.overrideWithValue(FakeInstallKindProbe()),
+      ],
+    );
+    final l10n = AppLocalizations.of(tester.element(find.byType(ShellScreen)));
+    await tester.openSettingsMenuEntry(l10n.preferencesLabel);
+
+    final gate = source.gate = Completer<void>();
+    await tester.tap(find.text(l10n.updatesCheckNow));
+    await tester.pump();
+
+    return (container, gate);
+  }
+
+  // Decision 18: both answers of "Check now" are toasts while preferences is
+  // open, through the shell's messenger as the snack bars were: drawn in the
+  // shell's scaffold, under the dialog's barrier.
   group('the answers of Check now', () {
-    for (final (answer, release, says) in [
-      (
-        'UpToDate',
-        aRelease('1.2.0') as ReleaseInfo?,
-        (AppLocalizations l10n) => l10n.updatesUpToDate,
-      ),
-      ('Failed', null, (AppLocalizations l10n) => l10n.updatesCheckFailed),
-    ]) {
-      for (final closed in [false, true]) {
-        testWidgets('GivenAnUpdateCheckThatAnswers${answer}_WhenPreferencesIs'
-            '${closed ? 'AlreadyClosed' : 'Open'}_ThenTheAnswerIsAToast', (
+    for (final (answer, release, says)
+        in <(String, ReleaseInfo?, String Function(AppLocalizations l10n))>[
+          ('UpToDate', aRelease('1.2.0'), (l10n) => l10n.updatesUpToDate),
+          ('Failed', null, (l10n) => l10n.updatesCheckFailed),
+        ]) {
+      testWidgets('GivenAnUpdateCheckThatAnswers${answer}_WhenPreferencesIsOpen'
+          '_ThenTheAnswerIsAToast', (tester) async {
+        final (container, gate) = await checkFromPreferences(
           tester,
-        ) async {
-          final source = _GatedReleaseSource(release);
-          final container = await tester.pumpShell(
-            extraOverrides: [
-              appVersionProvider.overrideWithValue('1.2.0'),
-              releaseSourceProvider.overrideWithValue(source),
-              installKindProbeProvider.overrideWithValue(
-                FakeInstallKindProbe(),
-              ),
-            ],
-          );
-          final l10n = AppLocalizations.of(
-            tester.element(find.byType(ShellScreen)),
-          );
-          await tester.openSettingsMenuEntry(l10n.preferencesLabel);
+          _GatedReleaseSource(release),
+        );
+        gate.complete();
+        await tester.pumpAndSettle();
 
-          final gate = source.gate = Completer<void>();
-          await tester.tap(find.text(l10n.updatesCheckNow));
-          await tester.pump();
-          if (closed) {
-            await leaveBy(tester, WayOut.escape);
-            expect(find.byType(PreferencesDialog), findsNothing);
-          }
-          gate.complete();
-          await tester.pumpAndSettle();
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(ShellScreen)),
+        );
+        final words = find.text(says(l10n));
+        expect(words, findsWidgets);
+        final snackBar = find.ancestor(
+          of: words,
+          matching: find.byType(SnackBar),
+        );
+        final toast = tester.widget<SnackBar>(snackBar.first);
+        expect(toast.behavior, SnackBarBehavior.floating);
+        expect(toast.width, BifrostSizes.dialogMax);
+        // Where the snack bar was: in the shell, under the dialog's barrier,
+        // not inside the dialog.
+        expect(
+          find.ancestor(of: snackBar.first, matching: find.byType(ShellScreen)),
+          findsOneWidget,
+        );
+        expect(
+          find.ancestor(of: snackBar, matching: find.byType(PreferencesDialog)),
+          findsNothing,
+        );
+        expect(find.byType(PreferencesDialog), findsOneWidget);
+        expect(container.read(updateControllerProvider), isA<UpdateIdle>());
+      });
+    }
 
-          final words = find.text(says(l10n));
-          expect(words, findsWidgets);
-          final toast = tester.widget<SnackBar>(
-            find.ancestor(of: words, matching: find.byType(SnackBar)).first,
-          );
-          expect(toast.behavior, SnackBarBehavior.floating);
-          expect(toast.width, BifrostSizes.dialogMax);
-          expect(
-            find.byType(PreferencesDialog),
-            closed ? findsNothing : findsOneWidget,
-          );
-          expect(container.read(updateControllerProvider), isA<UpdateIdle>());
-        });
-      }
+    // The application's behaviour today, kept (look only) and named for the
+    // owner: an answer that comes once preferences has been closed is not
+    // said by preferences. No toast, and the answer is left as it came;
+    // an available update is offered by the prompt's host, as after any
+    // check, not by preferences.
+    for (final (answer, release, left) in <(String, ReleaseInfo?, Matcher)>[
+      ('UpToDate', aRelease('1.2.0'), isA<UpdateUpToDate>()),
+      ('Failed', null, isA<UpdateCheckFailed>()),
+      ('Available', aRelease('1.3.0'), isA<UpdateAvailable>()),
+    ]) {
+      testWidgets('GivenAnUpdateCheckThatAnswers$answer'
+          '_WhenPreferencesWasClosedDuringTheCheck'
+          '_ThenPreferencesSaysNothing', (tester) async {
+        final (container, gate) = await checkFromPreferences(
+          tester,
+          _GatedReleaseSource(release),
+        );
+        await leaveBy(tester, WayOut.escape);
+        expect(find.byType(PreferencesDialog), findsNothing);
+
+        gate.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(SnackBar), findsNothing);
+        expect(container.read(updateControllerProvider), left);
+        expect(
+          find.byType(UpdateDialog),
+          answer == 'Available' ? findsOneWidget : findsNothing,
+          reason: "only the prompt's host offers an update here",
+        );
+      });
     }
   });
 }
