@@ -12,6 +12,7 @@ import '../../indexing/domain/run_estimate.dart';
 import '../../indexing/domain/run_priority.dart';
 import '../../libraries/domain/library.dart';
 import '../../libraries/presentation/libraries_view.dart';
+import 'icon_beside_text.dart';
 
 /// What the core is indexing, from anywhere in the application
 /// (FR-LB-13 … FR-LB-16 / core FR-FC-28, FR-FC-31 … FR-FC-35).
@@ -47,6 +48,14 @@ class BackgroundActivityStrip extends ConsumerStatefulWidget {
   /// reports on work the owner set going and left, not something they are
   /// operating.
   static const double expandedHeight = 40;
+
+  /// The side of each of the row's icon controls (pause, resume, cancel),
+  /// in logical pixels.
+  ///
+  /// Under Bifrost's 48-pixel target, which is a rule for touch: this is a
+  /// pointer's row (Decision 5). The theme's padded target around each is
+  /// cut to the row's [expandedHeight].
+  static const double controlExtent = 32;
 
   @override
   ConsumerState<BackgroundActivityStrip> createState() =>
@@ -337,15 +346,17 @@ class _RunRow extends ConsumerWidget {
     final determinate =
         run.phase == IndexRunPhase.processing && total != null && total > 0;
 
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: BifrostColors.of(context).muted,
+    );
+
     return Row(
       children: [
         const SizedBox(width: BifrostSpace.s16),
-        Icon(
+        _Glyph(
           run.kind == IndexRunKind.refresh
               ? Icons.refresh
               : Icons.folder_open_outlined,
-          size: 18,
-          color: theme.colorScheme.onSurfaceVariant,
         ),
         const SizedBox(width: BifrostSpace.s8),
         ConstrainedBox(
@@ -353,34 +364,31 @@ class _RunRow extends ConsumerWidget {
           child: Text(
             _runName(l10n, run, _libraryNames(ref)),
             style: theme.textTheme.bodySmall,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
         ),
         const SizedBox(width: BifrostSpace.s16),
         Expanded(
-          child: LinearProgressIndicator(
-            // A paused run makes no progress, so an animating indeterminate
-            // bar would say work is happening when none is. Held at zero
-            // instead, which claims nothing.
-            value: determinate ? (processed ?? 0) / total : (paused ? 0 : null),
-          ),
-        ),
-        const SizedBox(width: BifrostSpace.s16),
-        Text(
-          _status(l10n, paused: paused, determinate: determinate),
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        if (_estimate(context) case final estimate?) ...[
-          const SizedBox(width: BifrostSpace.s8),
-          Text(
-            l10n.activityRemaining(estimate),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+          child: _ProgressAndWords(
+            progress: LinearProgressIndicator(
+              // A paused run makes no progress, so an animating indeterminate
+              // bar would say work is happening when none is. Held at zero
+              // instead, which claims nothing.
+              value: determinate
+                  ? (processed ?? 0) / total
+                  : (paused ? 0 : null),
             ),
+            words: [
+              _Words(
+                _status(l10n, paused: paused, determinate: determinate),
+                style: muted,
+              ),
+              if (_estimate(context) case final estimate?)
+                _Words(l10n.activityRemaining(estimate), style: muted),
+            ],
           ),
-        ],
+        ),
         const SizedBox(width: BifrostSpace.s8),
         _PriorityButton(priority: priority, onSelected: onRepace),
         _Control(
@@ -472,27 +480,31 @@ class _AggregateRow extends ConsumerWidget {
     return Row(
       children: [
         const SizedBox(width: BifrostSpace.s16),
-        Icon(
-          Icons.folder_copy_outlined,
-          size: 18,
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
+        const _Glyph(Icons.folder_copy_outlined),
         const SizedBox(width: BifrostSpace.s8),
-        Text(
-          _line(l10n, total: total, processed: processed, running: running),
-          style: theme.textTheme.bodySmall,
-          overflow: TextOverflow.ellipsis,
-        ),
-        const SizedBox(width: BifrostSpace.s16),
         Expanded(
-          child: LinearProgressIndicator(
-            // Nothing running and nothing to divide by: an animating
-            // indeterminate bar would say work is happening when none is, so
-            // it is held at zero, which claims nothing — the same reading the
-            // single-run row gives a paused scan.
-            value: total == null || total == 0
-                ? (running ? null : 0)
-                : processed / total,
+          child: _ProgressAndWords(
+            wordsFirst: true,
+            words: [
+              _Words(
+                _line(
+                  l10n,
+                  total: total,
+                  processed: processed,
+                  running: running,
+                ),
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+            progress: LinearProgressIndicator(
+              // Nothing running and nothing to divide by: an animating
+              // indeterminate bar would say work is happening when none is,
+              // so it is held at zero, which claims nothing — the same
+              // reading the single-run row gives a paused scan.
+              value: total == null || total == 0
+                  ? (running ? null : 0)
+                  : processed / total,
+            ),
           ),
         ),
         const SizedBox(width: BifrostSpace.s8),
@@ -547,24 +559,25 @@ class _OutcomeRow extends ConsumerWidget {
     return Row(
       children: [
         const SizedBox(width: BifrostSpace.s16),
-        Icon(
-          failed ? Icons.error_outline : Icons.check_circle_outline,
-          size: 18,
-          color: failed
-              ? theme.colorScheme.error
-              : theme.colorScheme.onSurfaceVariant,
-        ),
-        const SizedBox(width: BifrostSpace.s8),
         Expanded(
-          child: Text(
-            failed
-                ? l10n.activityFailed(folder)
-                : l10n.activityComplete(folder),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: failed ? theme.colorScheme.error : null,
-            ),
-            overflow: TextOverflow.ellipsis,
-          ),
+          // A failure is said as every failure in a line is (Decision 17);
+          // a completion, the same way, in the muted colour of the row's
+          // other glyphs. One line either way: the row keeps its height.
+          child: failed
+              ? IconBesideText.error(
+                  l10n.activityFailed(folder),
+                  style: theme.textTheme.bodySmall,
+                  iconSize: BifrostSpace.s16,
+                  maxLines: 1,
+                )
+              : IconBesideText(
+                  text: l10n.activityComplete(folder),
+                  icon: Icons.check_circle_outline,
+                  colour: BifrostColors.of(context).muted,
+                  style: theme.textTheme.bodySmall,
+                  iconSize: BifrostSpace.s16,
+                  maxLines: 1,
+                ),
         ),
         if (onDismiss case final dismiss?)
           TextButton(onPressed: dismiss, child: Text(l10n.activityDismiss)),
@@ -607,9 +620,11 @@ class _PriorityButton extends StatelessWidget {
   }
 }
 
-/// One of the row's icon buttons, sized to a forty-pixel row.
+/// One of the row's icon buttons, drawn
+/// [BackgroundActivityStrip.controlExtent] square in a forty-pixel row.
 ///
-/// The Material default is a 48-pixel target, which the strip has no room for.
+/// Bifrost's 48-pixel target is a rule for touch, which the strip has no room
+/// for (Decision 5).
 class _Control extends StatelessWidget {
   const _Control({
     required this.tooltip,
@@ -627,9 +642,82 @@ class _Control extends StatelessWidget {
     icon: Icon(icon),
     iconSize: 18,
     padding: EdgeInsets.zero,
-    visualDensity: VisualDensity.compact,
-    constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+    constraints: const BoxConstraints.tightFor(
+      width: BackgroundActivityStrip.controlExtent,
+      height: BackgroundActivityStrip.controlExtent,
+    ),
     onPressed: onPressed,
+  );
+}
+
+/// The glyph a row starts with, beside its small words: the size and the
+/// muted colour of a line's icon (`IconBesideText`), which the outcome row
+/// draws.
+class _Glyph extends StatelessWidget {
+  const _Glyph(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Icon(
+    icon,
+    size: BifrostSpace.s16,
+    color: BifrostColors.of(context).muted,
+  );
+}
+
+/// One phrase of a row, on one line, cut with an ellipsis where it does not
+/// fit.
+class _Words extends StatelessWidget {
+  const _Words(this.text, {required this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, style: style, maxLines: 1, overflow: TextOverflow.ellipsis);
+}
+
+/// A row's progress line beside its words: the line takes whatever the words
+/// leave, and words that would need more than half the room (larger text, a
+/// long translation) are cut with an ellipsis there rather than pushing the
+/// row's controls out of it.
+class _ProgressAndWords extends StatelessWidget {
+  const _ProgressAndWords({
+    required this.progress,
+    required this.words,
+    this.wordsFirst = false,
+  });
+
+  final Widget progress;
+
+  /// Each phrase, `BifrostSpace.s8` apart.
+  final List<Widget> words;
+
+  /// Whether the words come before the line rather than after it.
+  final bool wordsFirst;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) {
+      final said = ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: room.maxWidth / 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (index, phrase) in words.indexed) ...[
+              if (index > 0) const SizedBox(width: BifrostSpace.s8),
+              Flexible(child: phrase),
+            ],
+          ],
+        ),
+      );
+      final line = Expanded(child: progress);
+      const gap = SizedBox(width: BifrostSpace.s16);
+
+      return Row(children: wordsFirst ? [said, gap, line] : [line, gap, said]);
+    },
   );
 }
 

@@ -13,11 +13,13 @@ import 'package:alexandria_ui/features/libraries/presentation/libraries_view.dar
 import 'package:alexandria_ui/features/shell/presentation/background_activity_strip.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
 import 'package:bifrost_ui/bifrost_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
 import '../../../support/fake_index_gateway.dart';
 import '../../../support/fake_library_gateway.dart';
 import '../../../support/shell_harness.dart';
@@ -730,6 +732,166 @@ void main() {
           expect(lines(tester), hasLength(count));
         },
       );
+    }
+  });
+
+  group('drawn from Bifrost', () {
+    /// Sets the window to the minimum, 1024 × 640, until the test ends.
+    void atTheMinimumWindow(WidgetTester tester) {
+      tester.view
+        ..physicalSize = const Size(1024, 640)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+    }
+
+    /// A run whose folder's name is longer than the strip's label has room
+    /// for.
+    const longNamedRun = IndexRun(
+      runId: 'r1',
+      root: '/home/owner/a folder whose name runs on and on and on',
+      status: IndexRunStatus.running,
+      phase: IndexRunPhase.processing,
+      total: 12264,
+      processed: 8412,
+      activeMillis: 60000,
+    );
+
+    // Decision 17: a failure said in a line.
+    testWidgets(
+      'GivenARunThatFailed_WhenItsOutcomeIsDrawn_ThenItIsAnErrorIconBesideItsWords',
+      (tester) async {
+        await pumpStrip(tester, justFinished: failedRun, theme: AppTheme.light);
+
+        tester.expectAFailuresLine(
+          BackgroundActivityStrip,
+          'Indexing music failed',
+        );
+        expect(find.text('Dismiss'), findsOneWidget);
+      },
+    );
+
+    // Decision 5: the row stays forty pixels and its icon controls
+    // thirty-two, whatever it reports; every other control fits the row.
+    for (final (state, runs, justFinished) in [
+      ('ARun', [processingRun], null),
+      ('APausedRun', [pausedRun], null),
+      ('SeveralRuns', [processingRun, secondRun], null),
+      ('AFailedOutcome', <IndexRun>[], failedRun),
+      ('ACompletedOutcome', <IndexRun>[], completedRun),
+    ]) {
+      testWidgets(
+        'Given${state}_WhenDrawn_ThenTheRowIs40HighAndItsControlsAre32',
+        (tester) async {
+          atTheMinimumWindow(tester);
+          await pumpStrip(
+            tester,
+            runs: runs,
+            justFinished: justFinished,
+            samples: const {'r1': steadySamples},
+            theme: AppTheme.light,
+          );
+
+          final strip = tester.getRect(find.byType(BackgroundActivityStrip));
+          expect(strip.height, BackgroundActivityStrip.expandedHeight);
+          expect(BackgroundActivityStrip.expandedHeight, 40);
+          expect(BackgroundActivityStrip.controlExtent, 32);
+          Finder inStrip(Finder finder) => find.descendant(
+            of: find.byType(BackgroundActivityStrip),
+            matching: finder,
+          );
+          // An icon control is drawn thirty-two pixels square; the theme's
+          // padded target around it is clipped to the row.
+          for (final control in inStrip(find.byType(IconButton)).evaluate()) {
+            final drawn = find
+                .descendant(
+                  of: find.byWidget(control.widget),
+                  matching: find.byType(Material),
+                )
+                .first;
+            expect(
+              tester.getSize(drawn),
+              const Size.square(BackgroundActivityStrip.controlExtent),
+            );
+          }
+          for (final control in inStrip(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is ButtonStyleButton ||
+                  widget is PopupMenuButton ||
+                  widget is IconButton,
+            ),
+          ).evaluate()) {
+            final rect = tester.getRect(find.byWidget(control.widget));
+            expect(rect.top, greaterThanOrEqualTo(strip.top));
+            expect(rect.bottom, lessThanOrEqualTo(strip.bottom));
+          }
+          if (justFinished == completedRun) {
+            await tester.pump(const Duration(seconds: 5));
+            await tester.pumpAndSettle();
+          }
+        },
+      );
+    }
+
+    // The plan's global constraint: the row holds its height at 1.5× and
+    // at 2×, and what does not fit is cut with an ellipsis.
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (state, runs, justFinished, repace) in [
+        ('ARunIsReported', [longNamedRun], null, false),
+        ('ARunIsRePaced', [longNamedRun], null, true),
+        ('APausedRunIsReported', [pausedRun], null, false),
+        ('SeveralRunsAreReported', [processingRun, secondRun], null, false),
+        ('ARunFailed', <IndexRun>[], failedRun, false),
+        ('ARunFinished', <IndexRun>[], completedRun, false),
+      ]) {
+        testWidgets('GivenTextAt${given}ItsSize'
+            '_When${state}_ThenTheStripsRowDoesNotOverflow', (tester) async {
+          atTheMinimumWindow(tester);
+          scaleTheText(tester, scale);
+          await pumpStrip(
+            tester,
+            runs: runs,
+            justFinished: justFinished,
+            samples: const {'r1': steadySamples},
+            theme: AppTheme.light,
+          );
+          if (repace) {
+            await tester.tap(find.byTooltip('Normal'));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Low'));
+            await tester.pumpAndSettle();
+            expect(
+              find.textContaining('Re-checking from the start'),
+              findsOneWidget,
+            );
+          }
+
+          expect(tester.takeException(), isNull);
+          expect(
+            tester.getSize(find.byType(BackgroundActivityStrip)).height,
+            BackgroundActivityStrip.expandedHeight,
+          );
+          if (runs.contains(longNamedRun)) {
+            // The label is cut within its 220 px.
+            final label = find.text(
+              'a folder whose name runs on and on and on',
+            );
+            expect(tester.getSize(label).width, lessThanOrEqualTo(220));
+            expect(
+              tester
+                  .renderObject<RenderParagraph>(
+                    find.descendant(of: label, matching: find.byType(RichText)),
+                  )
+                  .didExceedMaxLines,
+              isTrue,
+            );
+          }
+          if (justFinished == completedRun) {
+            await tester.pump(const Duration(seconds: 5));
+            await tester.pumpAndSettle();
+          }
+        });
+      }
     }
   });
 
