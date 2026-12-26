@@ -261,7 +261,14 @@ literal, no `ButtonStyle(`, `styleFrom`, `Theme(data:` or `ThemeData` built in
   colour (`surroundOutlinedButtonStyle`).
 
 The last two are the only `styleFrom`s, both in
-`lib/features/shell/presentation/button_looks.dart`. Three tests in
+`lib/features/shell/presentation/button_looks.dart`. The destructive look goes
+on the button that does the losing — a confirmation's confirm button, the
+editor's "Discard", "Mark as a movie" — not on the button that leads to the
+question; "Purge from disk" is the one such entry button that has it, as found.
+Restyling at the use site through `InputDecoration(border:)`, `VisualDensity`
+or an inline `TextStyle(color:)` is not caught by the guard below and is the
+same rule: the editor's source pane, which draws no outline because it is the
+page and not a field, is the named case. Three tests in
 `test/core/theme/` hold the rule: `no_color_literal_test.dart` (colour literals
 live in `lib/core/theme/` only), `one_rule_test.dart` (the ways of restyling,
 and the four exceptions with their reasons) and `contrast_test.dart` (every
@@ -270,7 +277,8 @@ that composes a new pair adds it there). A look every application would want
 and Bifrost lacks is Bifrost's to add, not a fifth exception here.
 
 **Drawn one way.** What recurs is drawn by one widget, in
-`lib/features/shell/presentation/` unless said otherwise:
+`lib/features/shell/presentation/` unless said otherwise (`ViewerNotice` is in
+`lib/features/viewers/presentation/`):
 
 - a wait is `ShellLoadingView`; a page that failed is `ShellFailureView`, laid
   out by `ShellFailureLayout` as every failure state is, the viewers' included;
@@ -284,6 +292,10 @@ and Bifrost lacks is Bifrost's to add, not a fifth exception here.
   warning takes the warning glyph and a reassurance the information glyph,
   beside words in the text colour. A line across a viewer is `ViewerNotice`;
 - a section's heading is `SectionHeading`, in the text colour, never the accent;
+- the part of a page above its list that scrolls by itself where it is taller
+  than its room (Bookmarks' form, Manage libraries' actions) is `FoldingHead`;
+- a button beside a one-line text field, as a list page's Create beside its
+  name, stands in `BesideAField`, which centres it on the field's box;
 - a row that names something, with a small line under the name, is
   `TwoLineRow`: one height for the whole list, each line cut with an ellipsis;
 - a screen opened over the shell is a `DialogPage`; a form dialog is Bifrost's

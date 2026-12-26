@@ -13,6 +13,10 @@ import 'package:flutter_test/flutter_test.dart';
 /// error colours; and a fourth, the outlined button drawn on the viewers'
 /// black surround taking the surround's `onSurround` (Decision 6). The last
 /// two are the only `styleFrom`s, both built in one file listed below.
+///
+/// What this guard does not catch is the same rule: restyling at the use site
+/// through `InputDecoration(border:)`, `VisualDensity` or an inline
+/// `TextStyle(color:)` (the text editor's source pane is the named case).
 void main() {
   /// Every `styleFrom(` the application is allowed, and why. Bifrost's theme
   /// has no destructive style yet, so a button that deletes, removes,

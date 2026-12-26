@@ -20,12 +20,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   library's header under it keeps the name, its Pin and Favorite toggles and its menu.
 - Collections, watchlists, reading lists, Deleted items, Missing files and a run's unreadable files open as pages
   with a large title, as the family's applications draw a page; the viewers, the video player and the text editor keep
-  a compact bar, and comics, images and videos are still shown on black.
+  a compact bar, and comics, images and videos are still shown on black, with the bars under them in one tone, the
+  page's surface.
 - Every form dialog is one width: a file's details, renaming a file or a library, a track's or a video's details,
   adding items to a collection, Preferences and the update offer. They were three different widths.
-- Every row of a list is one height, whatever it has to show: a library's files and folders, search results,
-  bookmarks, and the rows of the list pages. A long name or address is cut to one line with an ellipsis rather than
-  wrapping.
+- The rows of a library's files and folders, of search results, bookmarks, collections and their items, Deleted items
+  and Missing files, of the libraries in Manage libraries, and of watchlists and reading lists while they are folded,
+  are one height per list, whatever they have to show: a long name or address is cut to one line with an ellipsis
+  rather than wrapping. A missing file's row gains a line while it is marked, a library's scan is said under its row,
+  and a run's unreadable files keep their whole paths, which wrap.
 - A confirmation draws the button that deletes, removes, discards or stops something in the error colour, as does
   "Mark as a movie" when a series is about to be marked as a movie. What it says about the file on disk is no longer
   red: that the file is not affected, or not removed, has an information icon beside it, and "This cannot be undone." a
@@ -34,22 +37,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An empty page says its sentence as plain text, centred, under its icon where it has one; the messages that answer an
   action float above the bottom of the window.
 - The part of a search result's name that matches is underlined, as well as drawn in the accent.
-- The text editor's questions span the editor under its bar, rather than standing in a red box in its middle: their
-  words in the text colour beside a warning icon, and their answers, where there are several, on a line of their own.
-- A new icon on Windows and Linux, the one the left menu now starts with: the A with its shelf, in the accent, on a
-  near-black tile.
+- The text editor's questions span the editor under its bar, rather than standing in a tinted box under it, inset from
+  the edges: their words in the text colour beside a warning icon, and their answers, where there are several, on a
+  line of their own.
+- A new icon on Windows and Linux, the one the left menu now starts with: the A in the accent with its shelf in white,
+  on a near-black tile.
 
 ### Fixed
 
 - In the light theme, why a comic or an image could not be shown is readable on the black around it, and so are the
-  video's Start over and Rescan: they were dark grey on black.
+  video's Start over and Rescan: they were drawn too dark to read there.
 - A failure said in a line — a refused bookmark or library name, a file that could not be renamed, details of a track
   or a video the core refused, a deletion it refused, a collection or a list it could not change, a library's view that
   could not be saved — has an error icon beside its words, so it is no longer told by colour alone.
 - With text at twice its size, the activity strip, the update offer and the head of Manage libraries fit the
   smallest window; they ran past it.
 - On Home, a favorite library whose last scan could not read some files shows that line whole, with "Show which files"
-  under it; beside the button, the words broke a letter a line and ran out of the card.
+  under it; beside the button, the line had almost no width.
 - The text editor's source is drawn in a real monospace face, the one the application ships, rather than whatever the
   system answered to the name "monospace".
 
