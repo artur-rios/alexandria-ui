@@ -18,6 +18,10 @@ import '../../shell/presentation/dialog_page.dart';
 import '../../shell/presentation/icon_beside_text.dart';
 import '../application/text_editor_controller.dart';
 
+/// The room between an icon button's edge and its glyph in a page bar: the
+/// bar's icons are 24 and each target is padded to `BifrostSizes.minTarget`.
+const double _glyphMargin = (BifrostSizes.minTarget - 24) / 2;
+
 /// The Markdown and text editor (UC-18, FR-ME-07).
 ///
 /// A full-screen dialog, like the library-sources screen: editing a file is a
@@ -155,18 +159,25 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
             padding: const EdgeInsets.symmetric(horizontal: BifrostSpace.s8),
             child: Center(child: Text(l10n.editorUnsaved)),
           ),
-        FilledButton.icon(
-          onPressed: state.isSaving || state.stage == EditorStage.loadFailed
-              ? null
-              : () => unawaited(editor.save()),
-          icon: state.isSaving
-              ? const SizedBox(
-                  width: BifrostSpace.s16,
-                  height: BifrostSpace.s16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.save_outlined),
-          label: Text(l10n.editorSave),
+        // The page bar puts the last action's glyph on the page inset, so a
+        // filled button there would end a glyph's margin beyond it: this
+        // room brings its edge back onto the inset, where the banner's last
+        // answer ends too.
+        Padding(
+          padding: const EdgeInsets.only(right: _glyphMargin),
+          child: FilledButton.icon(
+            onPressed: state.isSaving || state.stage == EditorStage.loadFailed
+                ? null
+                : () => unawaited(editor.save()),
+            icon: state.isSaving
+                ? const SizedBox(
+                    width: BifrostSpace.s16,
+                    height: BifrostSpace.s16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.save_outlined),
+            label: Text(l10n.editorSave),
+          ),
         ),
       ],
       body: switch (state.stage) {
@@ -406,6 +417,20 @@ class _Banner extends StatelessWidget {
       _BannerKind.warning => (Icons.warning_amber, colours.warning),
       _BannerKind.failure => (Icons.error_outline, colours.error),
     };
+    final words = IconBesideText(
+      text: message,
+      icon: icon,
+      colour: colour,
+      style: TextStyle(color: foreground),
+    );
+    final answers = [
+      ...actions,
+      if (onDismiss != null && actions.isEmpty)
+        TextButton(
+          onPressed: onDismiss,
+          child: Text(AppLocalizations.of(context).editorDismiss),
+        ),
+    ];
 
     // Across the whole editor, as a banner is, however short its words.
     return SizedBox(
@@ -413,36 +438,41 @@ class _Banner extends StatelessWidget {
       child: Material(
         color: background,
         child: Padding(
-          padding: const EdgeInsets.all(BifrostSpace.s16),
-          child: Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
-            spacing: BifrostSpace.s16,
-            runSpacing: BifrostSpace.s8,
-            children: [
-              // As wide as its words where they fit beside the answers, and
-              // wrapping at the banner's width where they do not.
-              IntrinsicWidth(
-                child: IconBesideText(
-                  text: message,
-                  icon: icon,
-                  colour: colour,
-                  style: TextStyle(color: foreground),
-                ),
-              ),
-              Wrap(
-                spacing: BifrostSpace.s8,
-                children: [
-                  ...actions,
-                  if (onDismiss != null && actions.isEmpty)
-                    TextButton(
-                      onPressed: onDismiss,
-                      child: Text(AppLocalizations.of(context).editorDismiss),
-                    ),
-                ],
-              ),
-            ],
+          // From the page inset to the page inset: its words start under
+          // the bar's close glyph and its last answer ends where Save does.
+          padding: EdgeInsets.symmetric(
+            horizontal: context.bifrostPageInset,
+            vertical: BifrostSpace.s16,
           ),
+          // As Material's banner lays out: one answer beside the words,
+          // several on a line of their own under them, at its end. Either
+          // way the last answer ends on the page inset, however long the
+          // words are or however large the text.
+          child: switch (answers) {
+            [final answer] => Row(
+              children: [
+                Expanded(child: words),
+                const SizedBox(width: BifrostSpace.s16),
+                answer,
+              ],
+            ),
+            _ => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                words,
+                if (answers.isNotEmpty) ...[
+                  const SizedBox(height: BifrostSpace.s8),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: BifrostSpace.s8,
+                    runSpacing: BifrostSpace.s8,
+                    children: answers,
+                  ),
+                ],
+              ],
+            ),
+          },
         ),
       ),
     );

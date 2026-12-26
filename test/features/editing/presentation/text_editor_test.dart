@@ -1059,6 +1059,63 @@ void main() {
       },
     );
 
+    for (final width in [1024.0, 1440.0]) {
+      for (final (name, ask, words, last) in [
+        (
+          'TheLeavingQuestion',
+          leaveUnsaved,
+          (AppLocalizations l10n) => l10n.editorLeaveUnsaved,
+          (AppLocalizations l10n) => l10n.editorSaveAndClose,
+        ),
+        (
+          'TheChangedOnDiskQuestion',
+          changedOnDisk,
+          (AppLocalizations l10n) => l10n.editorChangedOnDisk,
+          (AppLocalizations l10n) => l10n.editorOverwrite,
+        ),
+      ]) {
+        testWidgets('Given${name}InAWindow${width.toInt()}Wide_WhenDrawn'
+            '_ThenItsBannerLinesUpWithTheBarOnThePageInset', (tester) async {
+          await ask(tester, size: Size(width, 900));
+
+          final inset = tester
+              .element(find.byType(TextEditorScreen))
+              .bifrostPageInset;
+          final l10n = messages(tester);
+          final closeGlyph = tester.getRect(
+            inEditor(
+              find.descendant(
+                of: find.byType(AppBar),
+                matching: find.byIcon(Icons.close),
+              ),
+            ),
+          );
+          final save = tester.getRect(
+            inEditor(find.widgetWithText(FilledButton, l10n.editorSave)),
+          );
+          final start = tester.getRect(
+            inEditor(find.widgetWithText(IconBesideText, words(l10n))),
+          );
+          final lastAnswer = tester.getRect(
+            inEditor(find.widgetWithText(FilledButton, last(l10n))),
+          );
+
+          expect(closeGlyph.left, inset, reason: "the bar's close glyph");
+          expect(start.left, closeGlyph.left, reason: "the banner's start");
+          expect(
+            save.right,
+            width - inset,
+            reason: "the bar's Save ends on the page inset",
+          );
+          expect(
+            lastAnswer.right,
+            save.right,
+            reason: "the banner's last answer ends where Save does",
+          );
+        });
+      }
+    }
+
     // The plan's global constraint: every bar at 1.5× and at 2×.
     for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
       for (final (name, ask) in [
