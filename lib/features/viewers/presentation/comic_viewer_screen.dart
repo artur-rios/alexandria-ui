@@ -9,6 +9,9 @@ import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../../../core/theme/playback_colors.dart';
 import '../../catalog/domain/catalog_file.dart';
+import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/dialog_page.dart';
+import '../../shell/presentation/icon_beside_text.dart';
 import '../application/comic_viewer_controller.dart';
 import '../domain/file_viewer.dart';
 import 'viewer_failure_view.dart';
@@ -75,45 +78,50 @@ class ComicViewerScreen extends ConsumerWidget {
         },
         child: Focus(
           autofocus: true,
-          child: Scaffold(
-            backgroundColor: context.playbackColors.surround,
-            appBar: AppBar(
-              title: Text(state.target?.name ?? ''),
-              leading: IconButton(
-                icon: const Icon(Icons.close),
-                tooltip: l10n.viewerClose,
-                onPressed: () => Navigator.of(context).pop(),
+          child: DialogPage(
+            compactBar: true,
+            inset: false,
+            // The page is the file's: black in both themes, and the bars
+            // above and below it stay the application's.
+            background: context.playbackColors.surround,
+            title: Text(state.target?.name ?? ''),
+            leading: IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: l10n.viewerClose,
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+            actions: [
+              // FR-VW-03's fit controls.
+              IconButton(
+                tooltip: l10n.comicFitPage,
+                isSelected: state.fit == ComicFit.page,
+                icon: const Icon(Icons.fit_screen_outlined),
+                onPressed: () => controller.fit(ComicFit.page),
               ),
-              actions: [
-                // FR-VW-03's fit controls.
-                IconButton(
-                  tooltip: l10n.comicFitPage,
-                  isSelected: state.fit == ComicFit.page,
-                  icon: const Icon(Icons.fit_screen_outlined),
-                  onPressed: () => controller.fit(ComicFit.page),
+              IconButton(
+                tooltip: l10n.comicFitWidth,
+                isSelected: state.fit == ComicFit.width,
+                icon: const Icon(Icons.width_normal_outlined),
+                onPressed: () => controller.fit(ComicFit.width),
+              ),
+            ],
+            body: Column(
+              children: [
+                Expanded(
+                  child: switch (state.stage) {
+                    ComicStage.closed => const SizedBox.shrink(),
+                    ComicStage.failed => ViewerFailureView(
+                      failure: state.failure ?? ViewerFailure.unreadable,
+                      name: state.target?.name ?? '',
+                      // Drawn on the surround, which is black in both themes.
+                      foreground: context.playbackColors.onSurround,
+                    ),
+                    ComicStage.loading || ComicStage.open => const _Reader(),
+                  },
                 ),
-                IconButton(
-                  tooltip: l10n.comicFitWidth,
-                  isSelected: state.fit == ComicFit.width,
-                  icon: const Icon(Icons.width_normal_outlined),
-                  onPressed: () => controller.fit(ComicFit.width),
-                ),
-                const SizedBox(width: BifrostSpace.s8),
+                if (state.stage != ComicStage.failed) const _PageBar(),
               ],
             ),
-            body: switch (state.stage) {
-              ComicStage.closed => const SizedBox.shrink(),
-              ComicStage.failed => ViewerFailureView(
-                failure: state.failure ?? ViewerFailure.unreadable,
-                name: state.target?.name ?? '',
-                // Drawn on the surround, which is black in both themes.
-                foreground: context.playbackColors.onSurround,
-              ),
-              ComicStage.loading || ComicStage.open => const _Reader(),
-            },
-            bottomNavigationBar: state.stage == ComicStage.failed
-                ? null
-                : const _PageBar(),
           ),
         ),
       ),
@@ -137,7 +145,7 @@ class _Reader extends ConsumerWidget {
     final bytes = state.bytes;
 
     if (state.stage == ComicStage.loading && bytes == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const ShellLoadingView();
     }
     if (bytes == null) return const SizedBox.shrink();
 
@@ -187,13 +195,14 @@ class _PageBar extends ConsumerWidget {
                 horizontal: BifrostSpace.s16,
                 vertical: BifrostSpace.s4,
               ),
-              child: Text(
+              // A page that would not decode is a failure, said in a line:
+              // the icon tells it as well as the colour.
+              child: IconBesideText.error(
                 l10n.comicPagesSkipped(
                   (state.skipped.toList()..sort()).join(', '),
                 ),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onErrorContainer,
-                ),
+                style: theme.textTheme.bodySmall,
+                iconSize: BifrostSpace.s16,
               ),
             ),
 

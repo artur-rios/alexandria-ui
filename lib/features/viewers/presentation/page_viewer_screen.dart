@@ -9,6 +9,9 @@ import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../../catalog/domain/catalog_file.dart';
 import '../../editing/presentation/text_editor_screen.dart';
+import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/dialog_page.dart';
+import '../../shell/presentation/icon_beside_text.dart';
 import '../application/page_viewer_controller.dart';
 import '../domain/file_viewer.dart';
 import 'chromium_page.dart';
@@ -60,42 +63,39 @@ class PageViewerScreen extends ConsumerWidget {
     final state = ref.watch(pageViewerControllerProvider);
     final file = state.target;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(file?.name ?? ''),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          tooltip: l10n.viewerClose,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        actions: [
-          // Step 4: a Markdown file may be switched into the editor. An HTML
-          // page may not — this application does not edit one (BR-06).
-          if (state.isEditable && file != null)
-            Padding(
-              padding: const EdgeInsets.only(right: BifrostSpace.s8),
-              child: TextButton.icon(
-                onPressed: () async {
-                  final navigator = Navigator.of(context);
-                  final target = CatalogFile(
-                    uuid: file.uuid,
-                    name: file.name,
-                    path: file.path,
-                    type: file.type,
-                  );
-
-                  navigator.pop();
-                  await TextEditorScreen.show(context, ref, target);
-                },
-                icon: const Icon(Icons.edit_note_outlined),
-                label: Text(l10n.editorOpen),
-              ),
-            ),
-        ],
+    return DialogPage(
+      compactBar: true,
+      inset: false,
+      title: Text(file?.name ?? ''),
+      leading: IconButton(
+        icon: const Icon(Icons.close),
+        tooltip: l10n.viewerClose,
+        onPressed: () => Navigator.of(context).pop(),
       ),
+      actions: [
+        // Step 4: a Markdown file may be switched into the editor. An HTML
+        // page may not — this application does not edit one (BR-06).
+        if (state.isEditable && file != null)
+          TextButton.icon(
+            onPressed: () async {
+              final navigator = Navigator.of(context);
+              final target = CatalogFile(
+                uuid: file.uuid,
+                name: file.name,
+                path: file.path,
+                type: file.type,
+              );
+
+              navigator.pop();
+              await TextEditorScreen.show(context, ref, target);
+            },
+            icon: const Icon(Icons.edit_note_outlined),
+            label: Text(l10n.editorOpen),
+          ),
+      ],
       body: switch (state.stage) {
         PageStage.closed => const SizedBox.shrink(),
-        PageStage.opening => const Center(child: CircularProgressIndicator()),
+        PageStage.opening => const ShellLoadingView(),
         PageStage.failed => ViewerFailureView(
           failure: state.failure ?? ViewerFailure.unreadable,
           name: file?.name ?? '',
@@ -115,6 +115,11 @@ class _Page extends ConsumerStatefulWidget {
 }
 
 class _PageState extends ConsumerState<_Page> {
+  /// The column the markup renderer sets a page in: a measure, as in the
+  /// e-book viewer, since a saved article running the width of a desktop
+  /// display is unreadable.
+  static const double _measure = 800;
+
   /// Why the engine did not draw this page, if it did not.
   ///
   /// Held here rather than asked again: once Chromium has failed on this
@@ -185,9 +190,7 @@ class _PageState extends ConsumerState<_Page> {
                   padding: const EdgeInsets.all(BifrostSpace.s32),
                   child: Center(
                     child: ConstrainedBox(
-                      // A measure, as in the e-book viewer: a saved article
-                      // running the width of a desktop display is unreadable.
-                      constraints: const BoxConstraints(maxWidth: 800),
+                      constraints: const BoxConstraints(maxWidth: _measure),
                       child: HtmlWidget(
                         content.html,
                         // What the page's own relative references resolve
@@ -226,6 +229,8 @@ class _Notice extends StatelessWidget {
       _NoticeKind.missingAssets => l10n.pageMissingAssets(detail ?? ''),
     };
 
+    final colours = BifrostColors.of(context);
+
     return Container(
       width: double.infinity,
       color: theme.colorScheme.secondaryContainer,
@@ -233,28 +238,26 @@ class _Notice extends StatelessWidget {
         horizontal: BifrostSpace.s16,
         vertical: BifrostSpace.s4,
       ),
-      child: Row(
-        children: [
-          Icon(
-            switch (kind) {
-              _NoticeKind.engineSandbox => Icons.shield_outlined,
-              _NoticeKind.script => Icons.code_off_outlined,
-              _NoticeKind.malformed => Icons.warning_amber_outlined,
-              _NoticeKind.missingAssets => Icons.image_not_supported_outlined,
-            },
-            size: BifrostSpace.s16,
-            color: theme.colorScheme.onSecondaryContainer,
-          ),
-          const SizedBox(width: BifrostSpace.s8),
-          Expanded(
-            child: Text(
-              message,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSecondaryContainer,
-              ),
-            ),
-          ),
-        ],
+      // Each notice keeps its own glyph, in the colour of what it is: the
+      // machine's sandbox and the script are things to know, the markup and
+      // the pictures are things the page lost. None is a failure: the page
+      // is drawn.
+      child: IconBesideText(
+        text: message,
+        icon: switch (kind) {
+          _NoticeKind.engineSandbox => Icons.shield_outlined,
+          _NoticeKind.script => Icons.code_off_outlined,
+          _NoticeKind.malformed => Icons.warning_amber_outlined,
+          _NoticeKind.missingAssets => Icons.image_not_supported_outlined,
+        },
+        colour: switch (kind) {
+          _NoticeKind.engineSandbox || _NoticeKind.script => colours.info,
+          _NoticeKind.malformed || _NoticeKind.missingAssets => colours.warning,
+        },
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSecondaryContainer,
+        ),
+        iconSize: BifrostSpace.s16,
       ),
     );
   }

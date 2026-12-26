@@ -10,6 +10,7 @@ import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../../../core/theme/playback_colors.dart';
 import '../../catalog/domain/catalog_file.dart';
+import '../../shell/presentation/dialog_page.dart';
 import '../application/image_viewer_controller.dart';
 import '../domain/file_viewer.dart';
 import 'viewer_failure_view.dart';
@@ -87,33 +88,40 @@ class _ImageViewerScreenState extends ConsumerState<ImageViewerScreen> {
         },
         child: Focus(
           autofocus: true,
-          child: Scaffold(
-            backgroundColor: context.playbackColors.surround,
-            appBar: AppBar(
-              title: Text(state.current?.name ?? ''),
-              leading: IconButton(
-                icon: const Icon(Icons.close),
-                tooltip: l10n.viewerClose,
-                onPressed: () => Navigator.of(context).pop(),
+          child: DialogPage(
+            compactBar: true,
+            inset: false,
+            // The page is the file's: black in both themes, and the bars
+            // above and below it stay the application's.
+            background: context.playbackColors.surround,
+            title: Text(state.current?.name ?? ''),
+            leading: IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: l10n.viewerClose,
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+            actions: [
+              IconButton(
+                tooltip: l10n.imageFit,
+                icon: const Icon(Icons.fit_screen_outlined),
+                onPressed: _resetFit,
               ),
-              actions: [
-                IconButton(
-                  tooltip: l10n.imageFit,
-                  icon: const Icon(Icons.fit_screen_outlined),
-                  onPressed: _resetFit,
+            ],
+            body: Column(
+              children: [
+                Expanded(
+                  child: switch (state.stage) {
+                    ImageStage.closed => const SizedBox.shrink(),
+                    ImageStage.failed => _Failed(
+                      failure: state.failure ?? ViewerFailure.unreadable,
+                      name: state.current?.name ?? '',
+                    ),
+                    ImageStage.open => _Image(transform: _transform),
+                  },
                 ),
-                const SizedBox(width: BifrostSpace.s8),
+                const _ImageBar(),
               ],
             ),
-            body: switch (state.stage) {
-              ImageStage.closed => const SizedBox.shrink(),
-              ImageStage.failed => _Failed(
-                failure: state.failure ?? ViewerFailure.unreadable,
-                name: state.current?.name ?? '',
-              ),
-              ImageStage.open => _Image(transform: _transform),
-            },
-            bottomNavigationBar: const _ImageBar(),
           ),
         ),
       ),

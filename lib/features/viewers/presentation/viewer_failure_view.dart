@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
+import '../../shell/presentation/async_state_view.dart';
 import '../../shell/presentation/button_looks.dart';
 import '../domain/file_viewer.dart';
 
@@ -41,39 +42,48 @@ class ViewerFailureView extends ConsumerWidget {
     final theme = Theme.of(context);
     final foreground = this.foreground;
 
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(BifrostSpace.s32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              _icon,
-              size: BifrostSpace.s32,
-              color: foreground ?? theme.colorScheme.error,
-            ),
-            const SizedBox(height: BifrostSpace.s16),
-            Text(
-              _message(l10n),
-              style: theme.textTheme.titleMedium?.copyWith(color: foreground),
-              textAlign: TextAlign.center,
-            ),
-
-            // Only a file that has gone missing has an answer. A damaged
-            // document, an encrypted one, and a format nothing decodes are
-            // none of them fixed by indexing again.
-            if (failure == ViewerFailure.missingOnDisk) ...[
-              const SizedBox(height: BifrostSpace.s24),
-              OutlinedButton.icon(
-                style: foreground == null ? null : outlinedButtonIn(foreground),
-                onPressed: () => ref
-                    .read(indexRunsControllerProvider.notifier)
-                    .startRefresh(),
-                icon: const Icon(Icons.autorenew),
-                label: Text(l10n.detailsRescan),
+    // Drawn as the shell's failed page is (`ShellFailureView`): the same
+    // tokens, the same measure, and scrolling where it is taller than its
+    // room.
+    return ShellStateScroll(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: BifrostSizes.formMax),
+        child: Padding(
+          padding: const EdgeInsets.all(BifrostSpace.s24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ExcludeSemantics(
+                child: Icon(
+                  _icon,
+                  color: foreground ?? BifrostColors.of(context).error,
+                ),
               ),
+              const SizedBox(height: BifrostSpace.s12),
+              Text(
+                _message(l10n),
+                style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
+                textAlign: TextAlign.center,
+              ),
+
+              // Only a file that has gone missing has an answer. A damaged
+              // document, an encrypted one, and a format nothing decodes are
+              // none of them fixed by indexing again.
+              if (failure == ViewerFailure.missingOnDisk) ...[
+                const SizedBox(height: BifrostSpace.s16),
+                OutlinedButton.icon(
+                  style: foreground == null
+                      ? null
+                      : outlinedButtonIn(foreground),
+                  onPressed: () => ref
+                      .read(indexRunsControllerProvider.notifier)
+                      .startRefresh(),
+                  icon: const Icon(Icons.autorenew),
+                  label: Text(l10n.detailsRescan),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

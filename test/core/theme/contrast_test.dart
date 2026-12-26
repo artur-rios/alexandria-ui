@@ -57,8 +57,15 @@ final List<_Pair> _pairs = [
     name: 'onErrorContainer on errorContainer',
     where:
         "the video form's marking warning, the preferences' unsaved notice, "
-        "the editor's conflict banner, the comic viewer's notice",
+        "the editor's conflict banner",
     foreground: (theme) => theme.colorScheme.onErrorContainer,
+    background: (theme) => theme.colorScheme.errorContainer,
+    minimum: _text,
+  ),
+  (
+    name: 'error on errorContainer',
+    where: "the comic viewer's skipped pages (a failure's line)",
+    foreground: (theme) => _bifrost(theme).error,
     background: (theme) => theme.colorScheme.errorContainer,
     minimum: _text,
   ),
@@ -70,6 +77,31 @@ final List<_Pair> _pairs = [
     foreground: (theme) => theme.colorScheme.onSecondaryContainer,
     background: (theme) => theme.colorScheme.secondaryContainer,
     minimum: _text,
+  ),
+  (
+    name: 'info on secondaryContainer',
+    where: "the icon of the page viewer's sandbox and script notices",
+    foreground: (theme) => _bifrost(theme).info,
+    background: (theme) => theme.colorScheme.secondaryContainer,
+    minimum: _icon,
+  ),
+  (
+    name: 'warning on secondaryContainer',
+    where:
+        "the icon of the page viewer's malformed-markup and missing-assets "
+        'notices',
+    foreground: (theme) => _bifrost(theme).warning,
+    background: (theme) => theme.colorScheme.secondaryContainer,
+    minimum: _icon,
+  ),
+  (
+    name: 'accent on surround',
+    where:
+        "the loading indicator on the viewers' black surround, the image "
+        "viewer's Next button's fill on it",
+    foreground: (theme) => _bifrost(theme).accent,
+    background: (theme) => _playback(theme).surround,
+    minimum: _icon,
   ),
   (
     name: 'accent on background',

@@ -1,4 +1,5 @@
 import 'package:alexandria_ui/core/theme/app_theme.dart';
+import 'package:alexandria_ui/core/theme/playback_colors.dart';
 import 'package:alexandria_ui/features/shell/presentation/dialog_page.dart';
 import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,7 @@ void main() {
     double scale = 1,
     bool compactBar = false,
     bool inset = true,
+    Color? background,
     String title = 'Collections',
     List<Widget>? actions,
   }) async {
@@ -44,6 +46,7 @@ void main() {
             actions: actions,
             compactBar: compactBar,
             inset: inset,
+            background: background,
             body: const SizedBox.expand(key: bodyKey),
           ),
         ),
@@ -120,6 +123,33 @@ void main() {
       },
     );
   }
+
+  // The viewers' black surround is the file's ground, not a Bifrost surface.
+  testWidgets(
+    'GivenAGroundOfItsOwn_WhenDrawn_ThenThePageIsOnItAndTheBarIsNot',
+    (tester) async {
+      const surround = PlaybackColors.standard;
+      await pump(
+        tester,
+        compactBar: true,
+        inset: false,
+        background: surround.surround,
+      );
+
+      final scaffold = tester.widget<Scaffold>(
+        find.ancestor(of: find.byKey(bodyKey), matching: find.byType(Scaffold)),
+      );
+      expect(scaffold.backgroundColor, surround.surround);
+      final barSurface = tester.widget<Material>(
+        find.descendant(of: bar(), matching: find.byType(Material)).first,
+      );
+      expect(
+        barSurface.color,
+        AppTheme.light.extension<BifrostColors>()!.background,
+        reason: "the bar stays the application's",
+      );
+    },
+  );
 
   testWidgets(
     'GivenACloseButton_WhenDrawn_ThenItKeepsTheIconAndTooltipItIsGiven',

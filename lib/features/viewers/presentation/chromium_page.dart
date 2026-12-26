@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_cef/webview_cef.dart';
 
+import '../../shell/presentation/async_state_view.dart';
 import 'page_widget_factory.dart';
 
 /// Why the engine did not draw a page.
@@ -117,7 +118,8 @@ class _ChromiumPageState extends State<ChromiumPage> {
   void initState() {
     super.initState();
     _controller = WebviewManager().createWebView(
-      loading: const Center(child: CircularProgressIndicator()),
+      // The application's own loading state, as every other wait shows it.
+      loading: const ShellLoadingView(),
     );
     // Set before the load starts, not after: `initialize` is what begins it,
     // and a listener attached afterwards can miss the event it is waiting for

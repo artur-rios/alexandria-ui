@@ -4,6 +4,7 @@ import 'package:alexandria_ui/core/theme/playback_colors.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
+import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
 import 'package:alexandria_ui/features/viewers/application/comic_viewer_controller.dart';
 import 'package:alexandria_ui/features/viewers/domain/file_viewer.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_comic_gateway.dart';
 import '../../../support/fake_document_gateway.dart';
@@ -409,6 +411,147 @@ void main() {
           tester.groundOf(ComicViewerScreen),
           PlaybackColors.standard.surround,
         );
+      });
+    }
+
+    // Review Focus 4: the surround is the file's, and black whatever the
+    // theme; the bars are the application's, and follow the theme it was
+    // told to use rather than the system's.
+    for (final (chosen, system) in [
+      (ThemeMode.light, Brightness.light),
+      (ThemeMode.light, Brightness.dark),
+      (ThemeMode.dark, Brightness.light),
+      (ThemeMode.dark, Brightness.dark),
+    ]) {
+      final name = chosen == ThemeMode.dark ? 'Dark' : 'Light';
+      final other = system == Brightness.dark ? 'Dark' : 'Light';
+      testWidgets(
+        'Given${name}ChosenOnA${other}System'
+        '_WhenTheComicViewerIsOpen_ThenTheSurroundIsBlackAndTheBarsFollowTheApp',
+        (tester) async {
+          tester.platformDispatcher.platformBrightnessTestValue = system;
+          addTearDown(
+            tester.platformDispatcher.clearPlatformBrightnessTestValue,
+          );
+          final expected = chosen == ThemeMode.dark
+              ? Brightness.dark
+              : Brightness.light;
+          await open(tester, themeMode: chosen);
+
+          expect(
+            tester.groundOf(ComicViewerScreen),
+            PlaybackColors.standard.surround,
+          );
+          final bars = [
+            tester.surfaceAround(
+              tester.inPage(
+                ComicViewerScreen,
+                find.byTooltip(messages(tester).comicFitPage),
+              ),
+            ),
+            tester.surfaceAround(
+              tester.inPage(
+                ComicViewerScreen,
+                find.byTooltip(messages(tester).comicNextPage),
+              ),
+            ),
+          ];
+          for (final bar in bars) {
+            expect(ThemeData.estimateBrightnessForColor(bar), expected);
+          }
+        },
+      );
+    }
+
+    // Decision 21.
+    testWidgets('GivenTheComicViewer_WhenOpened'
+        '_ThenItsBarIsMaterialsHeightWithTheFilesNameAndItsCloseButton', (
+      tester,
+    ) async {
+      await open(tester);
+
+      tester.expectACompactViewerBar(
+        ComicViewerScreen,
+        title: 'Watchmen 01.cbz',
+        closeTooltip: messages(tester).viewerClose,
+      );
+      IconButton toggle(String tooltip) => tester.widget<IconButton>(
+        find.descendant(
+          of: tester.inPage(ComicViewerScreen, find.byType(AppBar)),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is IconButton && widget.tooltip == tooltip,
+          ),
+        ),
+      );
+      expect(toggle(messages(tester).comicFitPage).isSelected, isTrue);
+      expect(toggle(messages(tester).comicFitWidth).isSelected, isFalse);
+
+      await tester.tap(find.byIcon(Icons.width_normal_outlined));
+      await tester.pumpAndSettle();
+
+      expect(toggle(messages(tester).comicFitPage).isSelected, isFalse);
+      expect(toggle(messages(tester).comicFitWidth).isSelected, isTrue);
+    });
+
+    testWidgets(
+      'GivenASkippedPagesStripInAComic_WhenDrawn_ThenItIsAnIconBesideItsWords',
+      (tester) async {
+        await open(tester, comics: FakeComicGateway()..undecodable.add(2));
+        await tester.tap(find.byIcon(Icons.chevron_right));
+        await tester.pumpAndSettle();
+
+        final message = messages(tester).comicPagesSkipped('2');
+        tester.expectAFailuresLine(ComicViewerScreen, message);
+        expect(
+          tester.surfaceAround(
+            tester.inPage(
+              ComicViewerScreen,
+              find.widgetWithText(IconBesideText, message),
+            ),
+          ),
+          Theme.of(
+            tester.element(find.byType(ComicViewerScreen)),
+          ).colorScheme.errorContainer,
+          reason: 'the strip keeps its container',
+        );
+      },
+    );
+
+    // Review Focus 5, as it was before: the page's own focus is outside its
+    // Scaffold, so Escape reaches the route.
+    testWidgets('GivenTheComicViewerOpen_WhenEscapeIsPressed_ThenItCloses', (
+      tester,
+    ) async {
+      await open(tester);
+
+      await tester.expectLeftBy(
+        ComicViewerScreen,
+        escape: true,
+        closeTooltip: messages(tester).viewerClose,
+      );
+    });
+
+    for (final (state, comics) in [
+      ('WithAPageSkipped', () => FakeComicGateway()..undecodable.add(2)),
+      (
+        'AndItFailed',
+        () => FakeComicGateway()..archiveFailure = ViewerFailure.missingOnDisk,
+      ),
+    ]) {
+      testWidgets('GivenTheMinimumWindowWithTextAtOneAndAHalfTimesItsSize'
+          '_WhenTheComicViewerIsOpen${state}_ThenNothingOverflows', (
+        tester,
+      ) async {
+        scaleTheText(tester, 1.5);
+        final gateway = comics();
+        await open(tester, size: const Size(1024, 640), comics: gateway);
+        if (gateway.archiveFailure == null) {
+          await tester.tap(find.byIcon(Icons.chevron_right));
+          await tester.pumpAndSettle();
+        }
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(ComicViewerScreen), findsOneWidget);
       });
     }
   });

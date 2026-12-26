@@ -20,6 +20,11 @@ import 'package:material_ui/material_ui.dart';
 /// gap of its own, inside its scroll view, so that its final row scrolls
 /// clear of the edge. A viewer that fills the page passes `inset: false`.
 ///
+/// The page is drawn on `BifrostColors.background` unless it is given a
+/// [background] of its own: the comic and image viewers' black surround,
+/// which is the file's ground and not a surface of the theme's. The bar stays
+/// the application's either way.
+///
 /// The page and not the route: each screen keeps its `showDialog` and its
 /// `Dialog.fullscreen`, so its ways out (Escape, the close button) and what
 /// it returns stay its own.
@@ -32,6 +37,7 @@ class DialogPage extends StatelessWidget {
     this.actions,
     this.compactBar = false,
     this.inset = true,
+    this.background,
     super.key,
   });
 
@@ -52,6 +58,10 @@ class DialogPage extends StatelessWidget {
   /// `BifrostSpace.s8` under the bar.
   final bool inset;
 
+  /// The page's ground, when it is not `BifrostColors.background`: a
+  /// viewer's surround (`PlaybackColors.surround`).
+  final Color? background;
+
   /// The page's content.
   final Widget body;
 
@@ -60,7 +70,7 @@ class DialogPage extends StatelessWidget {
     final pageInset = context.bifrostPageInset;
 
     return Scaffold(
-      backgroundColor: BifrostColors.of(context).background,
+      backgroundColor: background ?? BifrostColors.of(context).background,
       appBar: bifrostPageBar(
         context,
         AppBar(

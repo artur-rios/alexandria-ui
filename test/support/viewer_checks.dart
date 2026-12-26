@@ -31,11 +31,22 @@ extension ViewerChecks on WidgetTester {
     );
   }
 
-  /// The colour the nearest painted `Material` around [inside] fills with: a
-  /// bar's surface.
-  Color surfaceAround(Finder inside) => widgetList<Material>(
-    find.ancestor(of: inside, matching: find.byType(Material)),
-  ).map((material) => material.color).firstWhere((c) => c != null && c.a > 0)!;
+  /// The colour the nearest painted surface around [inside] fills with (a
+  /// `Material`, or the `ColoredBox` a coloured `Container` builds): a bar's
+  /// or a strip's.
+  Color surfaceAround(Finder inside) {
+    Color? found;
+    element(inside).visitAncestorElements((ancestor) {
+      final colour = switch (ancestor.widget) {
+        Material(:final color) => color,
+        ColoredBox(:final color) => color,
+        _ => null,
+      };
+      if (colour != null && colour.a > 0) found = colour;
+      return found == null;
+    });
+    return found!;
+  }
 
   /// The colour [screen]'s page is drawn on: the ground of its outermost
   /// `Scaffold`.

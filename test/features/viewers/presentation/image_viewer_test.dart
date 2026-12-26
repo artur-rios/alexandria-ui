@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/shell_harness.dart';
 import '../../../support/file_row.dart';
@@ -351,6 +352,113 @@ void main() {
           tester.groundOf(ImageViewerScreen),
           PlaybackColors.standard.surround,
         );
+      });
+    }
+
+    // Review Focus 4: the surround is the file's, and black whatever the
+    // theme; the bars are the application's, and follow the theme it was
+    // told to use rather than the system's.
+    for (final (chosen, system) in [
+      (ThemeMode.light, Brightness.light),
+      (ThemeMode.light, Brightness.dark),
+      (ThemeMode.dark, Brightness.light),
+      (ThemeMode.dark, Brightness.dark),
+    ]) {
+      final name = chosen == ThemeMode.dark ? 'Dark' : 'Light';
+      final other = system == Brightness.dark ? 'Dark' : 'Light';
+      testWidgets(
+        'Given${name}ChosenOnA${other}System'
+        '_WhenTheImageViewerIsOpen_ThenTheSurroundIsBlackAndTheBarsFollowTheApp',
+        (tester) async {
+          tester.platformDispatcher.platformBrightnessTestValue = system;
+          addTearDown(
+            tester.platformDispatcher.clearPlatformBrightnessTestValue,
+          );
+          final expected = chosen == ThemeMode.dark
+              ? Brightness.dark
+              : Brightness.light;
+          await open(tester, themeMode: chosen);
+
+          expect(
+            tester.groundOf(ImageViewerScreen),
+            PlaybackColors.standard.surround,
+          );
+          for (final tooltip in [
+            messages(tester).imageFit,
+            messages(tester).imageNext,
+          ]) {
+            final bar = tester.surfaceAround(
+              tester.inPage(ImageViewerScreen, find.byTooltip(tooltip)),
+            );
+            expect(ThemeData.estimateBrightnessForColor(bar), expected);
+          }
+        },
+      );
+    }
+
+    // Decision 21.
+    testWidgets('GivenTheImageViewer_WhenOpened'
+        '_ThenItsBarIsMaterialsHeightWithTheFilesNameAndItsCloseButton', (
+      tester,
+    ) async {
+      await open(tester);
+
+      tester.expectACompactViewerBar(
+        ImageViewerScreen,
+        title: 'Beach.jpg',
+        closeTooltip: messages(tester).viewerClose,
+      );
+      expect(
+        find.descendant(
+          of: tester.inPage(ImageViewerScreen, find.byType(AppBar)),
+          matching: find.byTooltip(messages(tester).imageFit),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    // Review Focus 5, as it was before: the page's own focus is outside its
+    // Scaffold, so Escape reaches the route.
+    testWidgets('GivenTheImageViewerOpen_WhenEscapeIsPressed_ThenItCloses', (
+      tester,
+    ) async {
+      await open(tester);
+
+      await tester.expectLeftBy(
+        ImageViewerScreen,
+        escape: true,
+        closeTooltip: messages(tester).viewerClose,
+      );
+    });
+
+    for (final (state, missing, undecodable) in [
+      ('', <String>{}, false),
+      ('AndTheFileIsGone', {first.path}, false),
+      ('AndItWillNotDecode', <String>{}, true),
+    ]) {
+      testWidgets('GivenTheMinimumWindowWithTextAtOneAndAHalfTimesItsSize'
+          '_WhenTheImageViewerIsOpen${state}_ThenNothingOverflows', (
+        tester,
+      ) async {
+        scaleTheText(tester, 1.5);
+        final container = await open(
+          tester,
+          size: const Size(1024, 640),
+          missing: missing,
+        );
+        if (undecodable) {
+          container
+              .read(imageViewerControllerProvider.notifier)
+              .reportUndecodable();
+          await tester.pumpAndSettle();
+          expect(
+            find.widgetWithText(FilledButton, messages(tester).imageNext),
+            findsOneWidget,
+          );
+        }
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(ImageViewerScreen), findsOneWidget);
       });
     }
   });
