@@ -77,8 +77,9 @@ final List<_Pair> _pairs = [
   (
     name: 'warning on errorContainer',
     where:
-        "the icon of the editor's leaving and changed-on-disk banners and of "
-        "the video form's marking warning",
+        "the icon of the editor's leaving and changed-on-disk banners, of "
+        "the video form's marking warning and of the preferences' unsaved "
+        'notice',
     foreground: (theme) => _bifrost(theme).warning,
     background: (theme) => theme.colorScheme.errorContainer,
     minimum: _icon,

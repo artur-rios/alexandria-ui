@@ -1,7 +1,15 @@
+import 'dart:async';
+
 import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
 import 'package:alexandria_ui/features/shell/presentation/preferences_dialog.dart';
+import 'package:alexandria_ui/features/shell/presentation/section_heading.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:alexandria_ui/features/updates/application/update_state.dart';
+import 'package:alexandria_ui/features/updates/domain/release_info.dart';
+import 'package:alexandria_ui/features/updates/domain/update_ports.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:alexandria_ui/features/updates/domain/install_kind.dart';
@@ -11,6 +19,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:alexandria_ui/core/settings/settings_store.dart';
 import 'package:alexandria_ui/core/theme/breakpoints.dart';
 
+import '../../../support/dialog_page_checks.dart';
+import '../../../support/dialog_ways_out.dart';
 import '../../../support/shell_harness.dart';
 import '../../../support/fake_updates.dart';
 import '../../../support/in_memory_settings_store.dart';
@@ -499,4 +509,350 @@ void main() {
       expect(container.read(updatePromptPresenceProvider), isFalse);
     },
   );
+
+  group("drawn as Bifrost's dialog", () {
+    /// The dialog's `AlertDialog`.
+    Finder theDialog() => find.descendant(
+      of: find.byType(PreferencesDialog),
+      matching: find.byType(AlertDialog),
+    );
+
+    /// The dialog's own surface, as wide and as tall as it is drawn.
+    Finder surface() =>
+        find.descendant(of: theDialog(), matching: find.byType(Material)).first;
+
+    /// [finder], but only inside the dialog.
+    Finder inDialog(Finder finder) =>
+        find.descendant(of: find.byType(PreferencesDialog), matching: finder);
+
+    AppLocalizations messages(WidgetTester tester) =>
+        AppLocalizations.of(tester.element(find.byType(PreferencesDialog)));
+
+    testWidgets('GivenPreferencesAt1280_WhenOpened'
+        '_ThenItIsAnAlertDialog560WideWithTodaysTitle', (tester) async {
+      await openFromShell(tester);
+
+      expect(theDialog(), findsOneWidget);
+      expect(
+        (tester.widget<AlertDialog>(theDialog()).title! as Text).data,
+        messages(tester).preferencesTitle,
+      );
+      expect(tester.getSize(surface()).width, BifrostSizes.dialogMax);
+    });
+
+    // Decision 7: the three theme choices and the three languages stay the
+    // radios they are, with their texts, in either language.
+    for (final (name, locale) in [
+      ('English', const Locale('en')),
+      ('Portuguese', const Locale('pt', 'BR')),
+    ]) {
+      testWidgets('GivenPreferencesIn${name}_WhenOpened'
+          '_ThenTheThemeAndTheLanguageAreStillRadiosWithTheirTexts', (
+        tester,
+      ) async {
+        await tester.pumpShell(locale: locale);
+        await tester.openSettingsMenuEntry(
+          AppLocalizations.of(
+            tester.element(find.byType(ShellScreen)),
+          ).preferencesLabel,
+        );
+        final l10n = messages(tester);
+
+        expect(inDialog(find.byType(RadioGroup<ThemeMode>)), findsOneWidget);
+        expect(
+          inDialog(find.byType(RadioListTile<ThemeMode>)),
+          findsNWidgets(3),
+        );
+        for (final label in [
+          l10n.preferencesThemeSystem,
+          l10n.preferencesThemeLight,
+          l10n.preferencesThemeDark,
+        ]) {
+          expect(
+            inDialog(find.widgetWithText(RadioListTile<ThemeMode>, label)),
+            findsOneWidget,
+          );
+        }
+
+        expect(inDialog(find.byType(RadioGroup<String>)), findsOneWidget);
+        expect(inDialog(find.byType(RadioListTile<String>)), findsNWidgets(3));
+        for (final label in [
+          l10n.preferencesLanguageSystem,
+          // Untranslated on purpose: each language names itself.
+          'English',
+          'Português (Brasil)',
+        ]) {
+          expect(
+            inDialog(find.widgetWithText(RadioListTile<String>, label)),
+            findsOneWidget,
+          );
+        }
+      });
+    }
+
+    testWidgets('GivenPreferences_WhenDrawn_ThenEachGroupHasASectionHeading', (
+      tester,
+    ) async {
+      await openFromShell(tester);
+      final l10n = messages(tester);
+
+      for (final (heading, firstChoice) in [
+        (
+          l10n.preferencesThemeLabel,
+          find.widgetWithText(
+            RadioListTile<ThemeMode>,
+            l10n.preferencesThemeSystem,
+          ),
+        ),
+        (
+          l10n.preferencesLanguageLabel,
+          find.widgetWithText(
+            RadioListTile<String>,
+            l10n.preferencesLanguageSystem,
+          ),
+        ),
+      ]) {
+        final drawn = inDialog(find.widgetWithText(SectionHeading, heading));
+        expect(drawn, findsOneWidget, reason: heading);
+        expect(
+          tester.getRect(drawn).bottom,
+          lessThanOrEqualTo(tester.getRect(inDialog(firstChoice)).top),
+          reason: '$heading heads its group',
+        );
+      }
+    });
+
+    for (final (name, mode) in [
+      ('Light', ThemeMode.light),
+      ('Dark', ThemeMode.dark),
+    ]) {
+      testWidgets('GivenAChoiceThatCouldNotBeSaved_WhenTheNoticeIsDrawn'
+          '_ThenItIsAWarningIconBesideItsWordsOnItsContainer ($name)', (
+        tester,
+      ) async {
+        await tester.pumpShellWithFailingSettings(themeMode: mode);
+        await tester.openSettingsMenuEntry(
+          AppLocalizations.of(
+            tester.element(find.byType(ShellScreen)),
+          ).preferencesLabel,
+        );
+        final l10n = messages(tester);
+        final recheck = find.widgetWithText(
+          SwitchListTile,
+          l10n.startupRecheckLabel,
+        );
+        await tester.ensureVisible(recheck);
+        await tester.tap(recheck);
+        await tester.pumpAndSettle();
+
+        final theme = Theme.of(tester.element(find.byType(PreferencesDialog)));
+        tester.expectALine(
+          PreferencesDialog,
+          l10n.preferencesUnsaved,
+          icon: Icons.warning_amber,
+          iconColour: BifrostColors.of(
+            tester.element(find.byType(PreferencesDialog)),
+          ).warning,
+          wordsColour: theme.colorScheme.onErrorContainer,
+          iconSize: BifrostSpace.s16,
+        );
+        final box = tester.widget<Container>(
+          find
+              .ancestor(
+                of: inDialog(
+                  find.widgetWithText(IconBesideText, l10n.preferencesUnsaved),
+                ),
+                matching: find.byType(Container),
+              )
+              .first,
+        );
+        expect(
+          (box.decoration! as BoxDecoration).color,
+          theme.colorScheme.errorContainer,
+        );
+      });
+    }
+
+    // The plan's global constraint: the minimum window, text at 1.5× and 2×.
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      testWidgets(
+        'GivenTheMinimumWindowWithTextAt${given}ItsSize'
+        '_WhenPreferencesIsOpen_ThenItScrollsAndItsCloseButtonStaysInTheWindow',
+        (tester) async {
+          scaleTheText(tester, scale);
+          await openFromShell(
+            tester,
+            surfaceSize: Breakpoint.minimumWindowSize,
+          );
+          final l10n = messages(tester);
+          final window = Offset.zero & Breakpoint.minimumWindowSize;
+
+          expect(tester.takeException(), isNull);
+          final dialog = tester.getRect(surface());
+          expect(dialog.top, greaterThanOrEqualTo(window.top));
+          expect(dialog.bottom, lessThanOrEqualTo(window.bottom));
+          final close = inDialog(
+            find.widgetWithText(FilledButton, l10n.preferencesClose),
+          );
+          bool inTheWindow() {
+            final rect = tester.getRect(close);
+            return rect.top >= window.top &&
+                rect.bottom <= window.bottom &&
+                rect.left >= window.left &&
+                rect.right <= window.right;
+          }
+
+          expect(inTheWindow(), isTrue);
+
+          final lastPart = inDialog(
+            find.widgetWithText(SwitchListTile, l10n.startupRecheckLabel),
+          );
+          final scrollable = tester.state<ScrollableState>(
+            find
+                .ancestor(of: lastPart, matching: find.byType(Scrollable))
+                .first,
+          );
+          expect(scrollable.position.maxScrollExtent, greaterThan(0));
+          await tester.ensureVisible(lastPart);
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(
+            tester.getRect(lastPart).bottom,
+            lessThanOrEqualTo(tester.getRect(surface()).bottom),
+          );
+          expect(inTheWindow(), isTrue, reason: 'Close stays where it was');
+        },
+      );
+    }
+  });
+
+  // Review Focus 5: every way out is what it was, and the keyboard starts on
+  // Close.
+  group('the ways out', () {
+    testWidgets('GivenPreferences_WhenOpened_ThenCloseHasTheFocus', (
+      tester,
+    ) async {
+      await openFromShell(tester);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(PreferencesDialog)),
+      );
+
+      expect(
+        buttonHasTheFocus(
+          tester,
+          find.descendant(
+            of: find.byType(PreferencesDialog),
+            matching: find.text(l10n.preferencesClose),
+          ),
+        ),
+        isTrue,
+      );
+    });
+
+    for (final way in [...WayOut.values, null]) {
+      final by = way?.label ?? 'Close';
+      testWidgets('GivenPreferences_WhenLeftBy${by}_ThenItCloses', (
+        tester,
+      ) async {
+        await openFromShell(tester);
+
+        if (way == null) {
+          await tester.tap(
+            find.descendant(
+              of: find.byType(PreferencesDialog),
+              matching: find.text(
+                AppLocalizations.of(
+                  tester.element(find.byType(PreferencesDialog)),
+                ).preferencesClose,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        } else {
+          await leaveBy(tester, way);
+        }
+
+        expect(find.byType(PreferencesDialog), findsNothing);
+        expect(find.byType(ShellScreen), findsOneWidget);
+      });
+    }
+  });
+
+  // Decision 18: both answers of "Check now" are toasts, through the shell's
+  // messenger, under the dialog's barrier; and an answer that comes once the
+  // dialog has gone is still said.
+  group('the answers of Check now', () {
+    for (final (answer, release, says) in [
+      (
+        'UpToDate',
+        aRelease('1.2.0') as ReleaseInfo?,
+        (AppLocalizations l10n) => l10n.updatesUpToDate,
+      ),
+      ('Failed', null, (AppLocalizations l10n) => l10n.updatesCheckFailed),
+    ]) {
+      for (final closed in [false, true]) {
+        testWidgets('GivenAnUpdateCheckThatAnswers${answer}_WhenPreferencesIs'
+            '${closed ? 'AlreadyClosed' : 'Open'}_ThenTheAnswerIsAToast', (
+          tester,
+        ) async {
+          final source = _GatedReleaseSource(release);
+          final container = await tester.pumpShell(
+            extraOverrides: [
+              appVersionProvider.overrideWithValue('1.2.0'),
+              releaseSourceProvider.overrideWithValue(source),
+              installKindProbeProvider.overrideWithValue(
+                FakeInstallKindProbe(),
+              ),
+            ],
+          );
+          final l10n = AppLocalizations.of(
+            tester.element(find.byType(ShellScreen)),
+          );
+          await tester.openSettingsMenuEntry(l10n.preferencesLabel);
+
+          final gate = source.gate = Completer<void>();
+          await tester.tap(find.text(l10n.updatesCheckNow));
+          await tester.pump();
+          if (closed) {
+            await leaveBy(tester, WayOut.escape);
+            expect(find.byType(PreferencesDialog), findsNothing);
+          }
+          gate.complete();
+          await tester.pumpAndSettle();
+
+          final words = find.text(says(l10n));
+          expect(words, findsWidgets);
+          final toast = tester.widget<SnackBar>(
+            find.ancestor(of: words, matching: find.byType(SnackBar)).first,
+          );
+          expect(toast.behavior, SnackBarBehavior.floating);
+          expect(toast.width, BifrostSizes.dialogMax);
+          expect(
+            find.byType(PreferencesDialog),
+            closed ? findsNothing : findsOneWidget,
+          );
+          expect(container.read(updateControllerProvider), isA<UpdateIdle>());
+        });
+      }
+    }
+  });
+}
+
+/// A release source that answers [release] (or fails, when it is null), and
+/// waits for [gate] first when one is set: a check in flight.
+class _GatedReleaseSource implements ReleaseSource {
+  _GatedReleaseSource(this.release);
+
+  final ReleaseInfo? release;
+
+  Completer<void>? gate;
+
+  @override
+  Future<ReleaseInfo> latest() async {
+    await gate?.future;
+    final answer = release;
+    if (answer == null) throw const UpdateCheckException('offline');
+    return answer;
+  }
 }
