@@ -109,6 +109,7 @@ class PurgeOnDiskSection extends ConsumerWidget {
           : l10n.purgeOnDiskMessage(file.path),
       confirmLabel: l10n.purgeOnDiskAction,
       fileOnDiskNotice: l10n.purgeOnDiskIrreversible,
+      destructive: true,
     );
     if (!confirmed) return;
 

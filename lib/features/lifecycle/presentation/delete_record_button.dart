@@ -49,6 +49,7 @@ class DeleteFileButton extends ConsumerWidget {
           : l10n.deleteFileMessage(name),
       confirmLabel: l10n.deleteFile,
       fileOnDiskNotice: l10n.deleteFileOnDisk,
+      destructive: true,
     );
     if (!confirmed) return;
 
@@ -86,6 +87,7 @@ class DeleteBookmarkButton extends ConsumerWidget {
       title: l10n.deleteBookmark,
       message: l10n.deleteBookmarkMessage(bookmark.title),
       confirmLabel: l10n.deleteBookmark,
+      destructive: true,
     );
     if (!confirmed) return;
 

@@ -4,14 +4,20 @@ import 'package:alexandria_ui/core/theme/app_theme.dart';
 import 'package:alexandria_ui/features/indexing/domain/index_gateway.dart';
 import 'package:alexandria_ui/features/indexing/domain/index_run.dart';
 import 'package:alexandria_ui/features/libraries/domain/library.dart';
+import 'package:alexandria_ui/features/libraries/presentation/libraries_view.dart';
 import 'package:alexandria_ui/features/libraries/presentation/library_run_status.dart';
+import 'package:alexandria_ui/features/shell/presentation/confirmation_dialog.dart';
 import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../support/dialog_ways_out.dart';
 import '../../../support/fake_index_gateway.dart';
+import '../../../support/fake_library_gateway.dart';
+import '../../../support/in_memory_settings_store.dart';
+import '../../../support/shell_harness.dart';
 
 /// The line a library's last run leaves, on its own: the library's header,
 /// a favourite's card on Home and a row of Manage libraries all draw it.
@@ -193,4 +199,84 @@ void main() {
       });
     }
   }
+
+  // Cancelling a run cannot be undone: the line asks first.
+  group('cancelling a scan', () {
+    const running = IndexRun(
+      runId: 'r-running',
+      root: '/media/course',
+      libraryUuid: 'lib-1',
+      status: IndexRunStatus.running,
+      // Counted, so the strip's bar holds still and the shell settles.
+      phase: IndexRunPhase.processing,
+      processed: 10,
+      total: 100,
+    );
+
+    /// Opens Manage libraries on [library] with [running] going, and asks to
+    /// cancel it from the library's row.
+    Future<FakeIndexGateway> askToCancel(WidgetTester tester) async {
+      final index = FakeIndexGateway()
+        ..activeRunsOutcome = const ActiveRunsOutcome.read(runs: [running]);
+      await tester.pumpShell(
+        surfaceSize: const Size(1440, 1000),
+        settings: InMemorySettingsStore(rechecksAtStartup: false),
+        extraOverrides: [
+          libraryGatewayProvider.overrideWithValue(
+            FakeLibraryGateway(libraries: const [library]),
+          ),
+          indexGatewayProvider.overrideWithValue(index),
+          runPollIntervalProvider.overrideWithValue(const Duration(hours: 1)),
+        ],
+      );
+      await tester.openLibrariesPage();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(LibrariesView),
+          matching: find.byTooltip(l10n.libraryRunCancel),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      return index;
+    }
+
+    testWidgets(
+      'GivenARunningScan_WhenItsCancelIsAsked_ThenTheConfirmationIsDestructive',
+      (tester) async {
+        // Decision 19: cancelling stops the scan for good.
+        await askToCancel(tester);
+
+        expect(
+          tester
+              .widget<ConfirmationDialog>(find.byType(ConfirmationDialog))
+              .destructive,
+          isTrue,
+        );
+      },
+    );
+
+    // Review Focus 5: a question left without an answer is a no.
+    for (final way in WayOut.values) {
+      testWidgets('GivenAConfirmationOfACancel_WhenLeftByThe${way.label}'
+          '_ThenTheAnswerIsNo', (tester) async {
+        final index = await askToCancel(tester);
+        expect(find.byType(ConfirmationDialog), findsOneWidget);
+
+        await leaveBy(tester, way);
+
+        expect(find.byType(ConfirmationDialog), findsNothing);
+        expect(index.cancels, isEmpty);
+        // The scan is still there, with its controls.
+        expect(
+          find.descendant(
+            of: find.byType(LibrariesView),
+            matching: find.byTooltip(l10n.libraryRunCancel),
+          ),
+          findsOneWidget,
+        );
+      });
+    }
+  });
 }

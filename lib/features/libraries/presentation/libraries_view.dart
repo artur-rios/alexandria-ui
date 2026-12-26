@@ -423,6 +423,7 @@ Future<void> removeLibrary(
               '${l10n.libraryRemovePausedNote}'
         : l10n.libraryRemoveMessage(library.name),
     confirmLabel: l10n.libraryRemove,
+    destructive: true,
   );
   if (!confirmed) return;
 

@@ -214,6 +214,7 @@ class _ReadingListTile extends ConsumerWidget {
       title: l10n.readingListDelete,
       message: l10n.readingListDeleteMessage(readingList.name),
       confirmLabel: l10n.readingListDelete,
+      destructive: true,
     );
     if (!confirmed) return;
 

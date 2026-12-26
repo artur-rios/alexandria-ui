@@ -233,6 +233,7 @@ Future<void> confirmCancelRun(
     title: l10n.libraryRunCancelTitle,
     message: l10n.libraryRunCancelConfirm,
     confirmLabel: l10n.libraryRunCancelAction,
+    destructive: true,
   );
   if (!confirmed) return;
 

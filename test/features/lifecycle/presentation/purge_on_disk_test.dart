@@ -143,6 +143,23 @@ void main() {
       expect(opened.lifecycle.purged, isEmpty);
     });
 
+    testWidgets(
+      'GivenTheAction_WhenItIsPressed_ThenTheConfirmationIsDestructive',
+      (tester) async {
+        // Decision 19: the file goes from the disk.
+        await openDetails(tester);
+
+        await reachTheAction(tester);
+
+        expect(
+          tester
+              .widget<ConfirmationDialog>(find.byType(ConfirmationDialog))
+              .destructive,
+          isTrue,
+        );
+      },
+    );
+
     // Steps 3 to 6.
     testWidgets('GivenTheConfirmation_WhenItIsAccepted_ThenTheCoreIsCalled', (
       tester,

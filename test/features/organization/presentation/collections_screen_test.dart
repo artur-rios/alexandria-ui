@@ -236,6 +236,24 @@ void main() {
       expect(opened.gateway.deleted, isEmpty);
     });
 
+    testWidgets(
+      'GivenACollection_WhenItsDeleteIsAsked_ThenTheConfirmationIsDestructive',
+      (tester) async {
+        // Decision 19: deleting a collection loses it.
+        await openCollections(tester);
+
+        await tester.tap(inScreen(find.byIcon(Icons.delete_outline)));
+        await tester.pumpAndSettle();
+
+        expect(
+          tester
+              .widget<ConfirmationDialog>(find.byType(ConfirmationDialog))
+              .destructive,
+          isTrue,
+        );
+      },
+    );
+
     testWidgets('GivenTheConfirmation_WhenItIsAccepted_ThenItIsDeleted', (
       tester,
     ) async {

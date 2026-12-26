@@ -215,6 +215,7 @@ class _WatchlistTile extends ConsumerWidget {
       title: l10n.watchlistDelete,
       message: l10n.watchlistDeleteMessage(watchlist.name),
       confirmLabel: l10n.watchlistDelete,
+      destructive: true,
     );
     if (!confirmed) return;
 

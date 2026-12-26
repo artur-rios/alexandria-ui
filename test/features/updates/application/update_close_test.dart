@@ -5,6 +5,7 @@ import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
 import 'package:alexandria_ui/features/indexing/domain/index_gateway.dart';
 import 'package:alexandria_ui/features/indexing/domain/index_run.dart';
+import 'package:alexandria_ui/features/shell/presentation/confirmation_dialog.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
 import 'package:alexandria_ui/features/updates/application/update_close.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -215,4 +216,42 @@ void main() {
       expect(sut.exits, [0]);
     },
   );
+
+  // Decision 19: both questions stop or lose something if answered yes, so
+  // both confirm in the error colours.
+  for (final (given, unsaved, scanning) in [
+    ('UnsavedEdits', true, false),
+    ('ARunningScan', false, true),
+  ]) {
+    testWidgets('Given${given}_WhenClosingForAnUpdateAsks'
+        '_ThenTheConfirmationIsDestructive', (tester) async {
+      final sut = await openShell(tester, unsaved: unsaved, scanning: scanning);
+
+      final closing = closeForUpdate(
+        tester.element(find.byType(ShellScreen)),
+        sut.ref,
+        release: aRelease('1.2.0'),
+        package: package,
+      );
+      // Pumped by hand: a running scan animates the strip.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final asked = tester.widget<ConfirmationDialog>(
+        find.byType(ConfirmationDialog),
+      );
+      expect(
+        asked.title,
+        unsaved
+            ? messages(tester).updateUnsavedTitle
+            : messages(tester).updateScanTitle,
+      );
+      expect(asked.destructive, isTrue);
+
+      await tester.tap(find.text(messages(tester).updateCancel));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(await closing, CloseForUpdate.declined);
+    });
+  }
 }

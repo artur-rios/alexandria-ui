@@ -247,6 +247,24 @@ void main() {
       expect(opened.gateway.deleted, isEmpty);
     });
 
+    testWidgets(
+      'GivenAWatchlist_WhenItsDeleteIsAsked_ThenTheConfirmationIsDestructive',
+      (tester) async {
+        // Decision 19: deleting a watchlist loses it.
+        await openWatchlists(tester);
+
+        await tester.tap(find.byIcon(Icons.delete_outline));
+        await tester.pumpAndSettle();
+
+        expect(
+          tester
+              .widget<ConfirmationDialog>(find.byType(ConfirmationDialog))
+              .destructive,
+          isTrue,
+        );
+      },
+    );
+
     testWidgets('GivenTheConfirmation_WhenItIsAccepted_ThenItIsDeleted', (
       tester,
     ) async {

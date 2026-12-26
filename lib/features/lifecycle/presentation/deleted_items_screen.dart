@@ -199,6 +199,7 @@ class _RecordTile extends ConsumerWidget {
       fileOnDiskNotice: record.kind == DeletedRecordKind.file
           ? l10n.purgeRecordOnDisk
           : null,
+      destructive: true,
     );
     if (!confirmed) return;
 

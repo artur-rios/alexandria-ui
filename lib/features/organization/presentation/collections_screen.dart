@@ -298,6 +298,7 @@ class _CollectionTile extends ConsumerWidget {
       title: l10n.collectionDelete,
       message: l10n.collectionDeleteMessage(collection.name),
       confirmLabel: l10n.collectionDelete,
+      destructive: true,
     );
     if (!confirmed) return;
 
