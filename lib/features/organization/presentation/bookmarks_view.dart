@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
@@ -25,14 +26,16 @@ class BookmarksView extends ConsumerWidget {
   /// Creates the view.
   const BookmarksView({super.key});
 
-  /// The most of the page the part above the list takes: the Add button,
-  /// the form when it is open, the filter and the deletion notice.
+  /// The room the list keeps under the part above it (the Add button, the
+  /// form when it is open, the filter and the deletion notice): one of its
+  /// rows, at the text's size.
   ///
   /// With the form open in the minimum window, under a full footer or with
-  /// large text, that part is taller than the page: it scrolls within this
-  /// share, and the list keeps the rest. Three quarters is what leaves the
-  /// form whole at the minimum window with nothing playing.
-  static const double _headShare = 3 / 4;
+  /// large text, that part is taller than the page. It then scrolls, with
+  /// its scrollbar showing, in all the room but this, and the list always
+  /// shows a row under it.
+  static double _listFloor(BuildContext context) =>
+      FileRow.heightIn(context, detailed: false);
 
   /// The widest the collection filter is drawn: a choice of a name, not a
   /// field to type in.
@@ -87,9 +90,10 @@ class BookmarksView extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: room.maxHeight * _headShare),
-            // Never the page's primary scroll: the list under it is.
-            child: SingleChildScrollView(primary: false, child: head),
+            constraints: BoxConstraints(
+              maxHeight: math.max(0, room.maxHeight - _listFloor(context)),
+            ),
+            child: _Head(child: head),
           ),
           Expanded(
             child: AsyncStateView(
@@ -114,6 +118,47 @@ class BookmarksView extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The part of the page above the list, scrolling where it is taller than
+/// its room.
+///
+/// Its scrollbar always shows while it does, so a form cut off at the fold
+/// says so; with nothing to scroll there is no bar.
+class _Head extends StatefulWidget {
+  const _Head({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_Head> createState() => _HeadState();
+}
+
+class _HeadState extends State<_Head> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scrollbar(
+    controller: _scroll,
+    thumbVisibility: true,
+    child: ScrollConfiguration(
+      // This bar is the head's only one: on the desktop the platform's
+      // scroll behaviour would add a second.
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      // Never the page's primary scroll: the list under it is.
+      child: SingleChildScrollView(
+        controller: _scroll,
+        primary: false,
+        child: widget.child,
+      ),
+    ),
+  );
 }
 
 /// Which bookmark collection something belongs to, or none (UC-28).

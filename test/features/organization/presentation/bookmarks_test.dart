@@ -659,6 +659,9 @@ void main() {
             extraOverrides: busy ? busyShellOverrides() : const [],
           );
           if (busy) {
+            // A run is polled: the container is disposed even when an
+            // expectation below fails.
+            addTearDown(container.dispose);
             await tester.playATrack(container);
             await tester.startARun(container);
           }
@@ -683,9 +686,68 @@ void main() {
             expect(inBookmarks(find.byType(ListTile)), findsWidgets);
             expect(tester.takeException(), isNull);
           }
-          if (busy) container.dispose();
         });
       }
+    }
+
+    for (final (given, busy) in [
+      ('MusicPlayingAndARunGoing', true),
+      ('NothingPlaying', false),
+    ]) {
+      testWidgets('GivenTheMinimumWindowWith$given'
+          '_WhenTheFormIsOpened_ThenTheHeadShowsWholeOrShowsItsScrollbar', (
+        tester,
+      ) async {
+        final container = await open(
+          tester,
+          bookmarks: mixed(20),
+          size: Breakpoint.minimumWindowSize,
+          extraOverrides: busy ? busyShellOverrides() : const [],
+        );
+        addTearDown(container.dispose);
+        if (busy) {
+          await tester.playATrack(container);
+          await tester.startARun(container);
+        }
+        await openForm(tester);
+
+        // The head's scroll view: the first in the page, above the list's.
+        final head = inBookmarks(find.byType(Scrollable)).first;
+        final position = tester.state<ScrollableState>(head).position;
+        final scrollbar = find
+            .ancestor(of: head, matching: find.byType(Scrollbar))
+            .first;
+        final box = tester.getSize(scrollbar);
+        // The thumb: a bar at the box's end, as narrow as a scrollbar is
+        // and as long as at least its minimum. Nothing else the head
+        // draws is that shape there.
+        final thumb = paints
+          ..something((method, arguments) {
+            final Rect? rect = switch (arguments.firstOrNull) {
+              final RRect rrect => rrect.outerRect,
+              final Rect rect => rect,
+              _ => null,
+            };
+            return (method == #drawRRect || method == #drawRect) &&
+                rect != null &&
+                rect.width <= BifrostSpace.s16 &&
+                rect.right >= box.width - BifrostSpace.s16 &&
+                rect.height >= BifrostSpace.s16 &&
+                rect.height < box.height;
+          });
+        final painted = tester.renderObject(
+          find
+              .descendant(of: scrollbar, matching: find.byType(CustomPaint))
+              .first,
+        );
+
+        if (position.maxScrollExtent > 0) {
+          expect(painted, thumb, reason: 'the fold is shown');
+        } else {
+          expect(painted, isNot(thumb), reason: 'nothing to show');
+        }
+        expect(tester.takeException(), isNull);
+      });
     }
   });
 
