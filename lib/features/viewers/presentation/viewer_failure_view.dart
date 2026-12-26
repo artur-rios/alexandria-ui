@@ -1,4 +1,3 @@
-import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -40,53 +39,26 @@ class ViewerFailureView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final foreground = this.foreground;
 
-    // Drawn as the shell's failed page is (`ShellFailureView`): the same
-    // tokens, the same measure, and scrolling where it is taller than its
-    // room.
-    return ShellStateScroll(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: BifrostSizes.formMax),
-        child: Padding(
-          padding: const EdgeInsets.all(BifrostSpace.s24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ExcludeSemantics(
-                child: Icon(
-                  _icon,
-                  color: foreground ?? BifrostColors.of(context).error,
-                ),
-              ),
-              const SizedBox(height: BifrostSpace.s12),
-              Text(
-                _message(l10n),
-                style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
-                textAlign: TextAlign.center,
-              ),
-
-              // Only a file that has gone missing has an answer. A damaged
-              // document, an encrypted one, and a format nothing decodes are
-              // none of them fixed by indexing again.
-              if (failure == ViewerFailure.missingOnDisk) ...[
-                const SizedBox(height: BifrostSpace.s16),
-                OutlinedButton.icon(
-                  style: foreground == null
-                      ? null
-                      : surroundOutlinedButtonStyle(context),
-                  onPressed: () => ref
-                      .read(indexRunsControllerProvider.notifier)
-                      .startRefresh(),
-                  icon: const Icon(Icons.autorenew),
-                  label: Text(l10n.detailsRescan),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
+    return ShellFailureLayout(
+      icon: _icon,
+      message: _message(l10n),
+      foreground: foreground,
+      // Only a file that has gone missing has an answer. A damaged document,
+      // an encrypted one, and a format nothing decodes are none of them
+      // fixed by indexing again.
+      action: failure == ViewerFailure.missingOnDisk
+          ? OutlinedButton.icon(
+              style: foreground == null
+                  ? null
+                  : surroundOutlinedButtonStyle(context),
+              onPressed: () =>
+                  ref.read(indexRunsControllerProvider.notifier).startRefresh(),
+              icon: const Icon(Icons.autorenew),
+              label: Text(l10n.detailsRescan),
+            )
+          : null,
     );
   }
 

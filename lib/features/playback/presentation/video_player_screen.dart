@@ -388,66 +388,31 @@ class _PlaybackFailed extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final state = ref.watch(videoPlaybackControllerProvider);
     final onSurround = context.playbackColors.onSurround;
 
-    // Drawn as the comic and image viewers draw their failure on the same
-    // surround (`ViewerFailureView`): the same tokens and measure, the icon
+    // The failure layout every failure state shares (`ShellFailureLayout`),
+    // on the surround as the comic and image viewers draw theirs: the icon
     // and the words in `onSurround`, the button in the surround's look
-    // (Decision 6), and scrolling where it is taller than its room.
-    return ShellStateScroll(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: BifrostSizes.formMax),
-        child: Padding(
-          padding: const EdgeInsets.all(BifrostSpace.s24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ExcludeSemantics(
-                child: Icon(
-                  state.isMissing
-                      ? Icons.search_off
-                      : Icons.videocam_off_outlined,
-                  color: onSurround,
-                ),
-              ),
-              const SizedBox(height: BifrostSpace.s12),
-              Text(
-                // AF-01 and AF-02 are different problems with different
-                // answers, so they read differently.
-                state.isMissing
-                    ? l10n.videoFileMissing
-                    : l10n.videoCannotDecode,
-                style: theme.textTheme.bodyMedium?.copyWith(color: onSurround),
-                textAlign: TextAlign.center,
-              ),
-              if (state.failure case final failure?) ...[
-                const SizedBox(height: BifrostSpace.s8),
-                Text(
-                  failure.localizedMessage(l10n),
-                  style: theme.textTheme.bodySmall?.copyWith(color: onSurround),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-              // AF-01 offers the re-scan; AF-02 has nothing to offer, because
-              // a format the engine cannot read is not fixed by indexing
-              // again.
-              if (state.isMissing) ...[
-                const SizedBox(height: BifrostSpace.s16),
-                OutlinedButton.icon(
-                  style: surroundOutlinedButtonStyle(context),
-                  onPressed: () => ref
-                      .read(indexRunsControllerProvider.notifier)
-                      .startRefresh(),
-                  icon: const Icon(Icons.autorenew),
-                  label: Text(l10n.detailsRescan),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
+    // (Decision 6).
+    return ShellFailureLayout(
+      icon: state.isMissing ? Icons.search_off : Icons.videocam_off_outlined,
+      // AF-01 and AF-02 are different problems with different answers, so
+      // they read differently.
+      message: state.isMissing ? l10n.videoFileMissing : l10n.videoCannotDecode,
+      detail: state.failure?.localizedMessage(l10n),
+      foreground: onSurround,
+      // AF-01 offers the re-scan; AF-02 has nothing to offer, because a
+      // format the engine cannot read is not fixed by indexing again.
+      action: state.isMissing
+          ? OutlinedButton.icon(
+              style: surroundOutlinedButtonStyle(context),
+              onPressed: () =>
+                  ref.read(indexRunsControllerProvider.notifier).startRefresh(),
+              icon: const Icon(Icons.autorenew),
+              label: Text(l10n.detailsRescan),
+            )
+          : null,
     );
   }
 }

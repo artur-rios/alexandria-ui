@@ -91,8 +91,9 @@ class ShellLoadingView extends StatelessWidget {
 ///
 /// The application's own rather than Bifrost's error state: what it has to
 /// say is a sentence with no title, which Bifrost's state would have to
-/// promote to a heading. It is drawn from the same tokens, spaced as
-/// Bifrost's states are, and scrolls where it is taller than its room.
+/// promote to a heading. It is laid out as every failure state is
+/// ([ShellFailureLayout]): Bifrost's tokens, spaced as Bifrost's states are,
+/// scrolling where it is taller than its room.
 class ShellFailureView extends StatelessWidget {
   /// Creates the failure state for [failure].
   const ShellFailureView({required this.onRetry, this.failure, super.key});
@@ -111,7 +112,67 @@ class ShellFailureView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+
+    return ShellFailureLayout(
+      icon: Icons.error_outline,
+      message: failure?.localizedMessage(l10n) ?? l10n.failureUnexpected,
+      // Autofocused: on a failure state the retry *is* the screen's primary
+      // action, and FR-UX-11 wants it reachable without a pointer.
+      action: FilledButton.icon(
+        autofocus: true,
+        onPressed: onRetry,
+        icon: const Icon(Icons.refresh),
+        label: Text(l10n.retry),
+      ),
+    );
+  }
+}
+
+/// How a failure state is laid out, wherever it is drawn: the shell's failed
+/// page (`ShellFailureView`), a viewer's (`ViewerFailureView`) and the video
+/// player's.
+///
+/// Its [icon] above its [message], then the [detail] when there is one, then
+/// the [action] when there is one, at the form's measure and spaced as
+/// Bifrost's states are, scrolling where it is taller than its room. The
+/// icon is not read out: the words say it.
+///
+/// On the page it takes the theme's colours, the icon in
+/// `BifrostColors.error`. On the viewers' and the player's black surround
+/// the caller passes the surround's [foreground] (`PlaybackColors`), which
+/// the icon and the words take; the caller's action brings its own look.
+class ShellFailureLayout extends StatelessWidget {
+  /// Creates the layout of a failure saying [message] under [icon].
+  const ShellFailureLayout({
+    required this.icon,
+    required this.message,
+    this.detail,
+    this.action,
+    this.foreground,
+    super.key,
+  });
+
+  /// The failure's glyph.
+  final IconData icon;
+
+  /// What went wrong, in one sentence.
+  final String message;
+
+  /// More about it, in the small style, when there is more.
+  final String? detail;
+
+  /// The answer to it, when there is one: a button.
+  final Widget? action;
+
+  /// The colour the icon and the words are drawn in on a ground that is not
+  /// the theme's; null draws them in the theme's colours.
+  final Color? foreground;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final detail = this.detail;
+    final action = this.action;
 
     return ShellStateScroll(
       child: ConstrainedBox(
@@ -123,26 +184,29 @@ class ShellFailureView extends StatelessWidget {
             children: [
               ExcludeSemantics(
                 child: Icon(
-                  Icons.error_outline,
-                  color: BifrostColors.of(context).error,
+                  icon,
+                  size: BifrostSpace.s24,
+                  color: foreground ?? BifrostColors.of(context).error,
                 ),
               ),
               const SizedBox(height: BifrostSpace.s12),
               Text(
-                failure?.localizedMessage(l10n) ?? l10n.failureUnexpected,
+                message,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium,
+                style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
               ),
-              const SizedBox(height: BifrostSpace.s16),
-              // Autofocused: on a failure state the retry *is* the screen's
-              // primary action, and FR-UX-11 wants it reachable without a
-              // pointer.
-              FilledButton.icon(
-                autofocus: true,
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh),
-                label: Text(l10n.retry),
-              ),
+              if (detail != null) ...[
+                const SizedBox(height: BifrostSpace.s8),
+                Text(
+                  detail,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(color: foreground),
+                ),
+              ],
+              if (action != null) ...[
+                const SizedBox(height: BifrostSpace.s16),
+                action,
+              ],
             ],
           ),
         ),

@@ -4,11 +4,13 @@ import 'package:alexandria_ui/core/theme/playback_colors.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
+import 'package:alexandria_ui/features/shell/presentation/async_state_view.dart';
 import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
 import 'package:alexandria_ui/features/viewers/application/comic_viewer_controller.dart';
 import 'package:alexandria_ui/features/viewers/domain/file_viewer.dart';
 import 'package:alexandria_ui/features/viewers/presentation/comic_viewer_screen.dart';
+import 'package:alexandria_ui/features/viewers/presentation/viewer_failure_view.dart';
 import 'package:alexandria_ui/features/viewers/presentation/viewer_notice.dart';
 import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -464,6 +466,23 @@ void main() {
         },
       );
     }
+
+    testWidgets('GivenTheComicViewerFailsToOpen_WhenDrawn'
+        '_ThenItsFailureViewIsTheSharedFailureLayout', (tester) async {
+      await open(
+        tester,
+        comics: FakeComicGateway()
+          ..archiveFailure = ViewerFailure.missingOnDisk,
+      );
+
+      expect(
+        find.descendant(
+          of: tester.inPage(ComicViewerScreen, find.byType(ViewerFailureView)),
+          matching: find.byType(ShellFailureLayout),
+        ),
+        findsOneWidget,
+      );
+    });
 
     // Decision 21.
     testWidgets('GivenTheComicViewer_WhenOpened'

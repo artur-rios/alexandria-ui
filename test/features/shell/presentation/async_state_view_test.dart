@@ -288,4 +288,87 @@ void main() {
       );
     }
   });
+
+  // One layout for every failure state: the shell's page, a viewer's and
+  // the video player's (on the black surround, in its foreground).
+  group('the failure layout', () {
+    Future<void> pumpLayout(WidgetTester tester, {Color? foreground}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: ShellFailureLayout(
+              icon: Icons.search_off,
+              message: 'The file is not there.',
+              detail: 'Nothing was changed.',
+              action: TextButton(onPressed: () {}, child: const Text('Act')),
+              foreground: foreground,
+            ),
+          ),
+        ),
+      );
+    }
+
+    Color colourOf(WidgetTester tester, Finder finder) => tester
+        .widget<RichText>(
+          find.descendant(of: finder, matching: find.byType(RichText)).first,
+        )
+        .text
+        .style!
+        .color!;
+
+    testWidgets('GivenTheFailureLayoutOnThePage_WhenDrawn'
+        '_ThenItsIconIsTheErrorColourAt24AndItsWordsTheTextColour', (
+      tester,
+    ) async {
+      await pumpLayout(tester);
+
+      final colours = BifrostColors.of(
+        tester.element(find.byType(ShellFailureLayout)),
+      );
+      final icon = find.byIcon(Icons.search_off);
+      expect(tester.getSize(icon), const Size.square(BifrostSpace.s24));
+      expect(colourOf(tester, icon), colours.error);
+      expect(
+        colourOf(tester, find.text('The file is not there.')),
+        colours.text,
+      );
+      expect(colourOf(tester, find.text('Nothing was changed.')), colours.text);
+      // The icon, the message, the detail and the action, in that order.
+      final tops = [
+        icon,
+        find.text('The file is not there.'),
+        find.text('Nothing was changed.'),
+        find.text('Act'),
+      ].map((finder) => tester.getRect(finder).top).toList();
+      expect(tops, orderedEquals([...tops]..sort()));
+    });
+
+    testWidgets('GivenAForeground_WhenTheFailureLayoutIsDrawn'
+        '_ThenItsIconAndItsWordsTakeIt', (tester) async {
+      const foreground = Color(0xFFF2F2F2);
+      await pumpLayout(tester, foreground: foreground);
+
+      for (final finder in [
+        find.byIcon(Icons.search_off),
+        find.text('The file is not there.'),
+        find.text('Nothing was changed.'),
+      ]) {
+        expect(colourOf(tester, finder), foreground);
+      }
+    });
+
+    testWidgets('GivenAFailedOperation_WhenPresented'
+        '_ThenItsFailureViewIsTheSharedLayout', (tester) async {
+      await pump(tester, const AsyncValue.error(failure, StackTrace.empty));
+
+      expect(
+        find.descendant(
+          of: find.byType(ShellFailureView),
+          matching: find.byType(ShellFailureLayout),
+        ),
+        findsOneWidget,
+      );
+    });
+  });
 }

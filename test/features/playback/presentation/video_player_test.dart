@@ -705,6 +705,48 @@ void main() {
       }
     }
 
+    // The failure is the shared failure layout, its icon in the
+    // surround's foreground at the layout's 24 px (it was the error colour
+    // at 32 px before the layout was shared).
+    for (final (theme, themeMode) in [
+      ('Light', ThemeMode.light),
+      ('Dark', ThemeMode.dark),
+    ]) {
+      for (final (state, missing, glyph) in [
+        ('AMissingFile', true, Icons.search_off),
+        ('AFileThatCannotBePlayed', false, Icons.videocam_off_outlined),
+      ]) {
+        testWidgets(
+          'GivenTheVideoPlayerIn${theme}Showing$state'
+          '_WhenDrawn_ThenItIsTheSharedFailureLayoutWithItsIconOnSurroundAt24',
+          (tester) async {
+            final opened = await openPlayer(
+              tester,
+              themeMode: themeMode,
+              sources: missing
+                  ? (FakePlaybackSourceGateway()
+                      ..outcomes.add(FakePlaybackSourceGateway.missingOnDisk))
+                  : null,
+            );
+            if (!missing) {
+              opened.player.report(const PlaybackStatus(failedToDecode: true));
+              await tester.pumpAndSettle();
+            }
+
+            expect(inPlayer(find.byType(ShellFailureLayout)), findsOneWidget);
+            final icon = inPlayer(find.byIcon(glyph));
+            expect(tester.getSize(icon), const Size.square(BifrostSpace.s24));
+            const playback = PlaybackColors.standard;
+            expect(tester.wordsColourOf(icon), playback.onSurround);
+            expect(
+              contrastRatio(tester.wordsColourOf(icon), playback.surround),
+              greaterThanOrEqualTo(3),
+            );
+          },
+        );
+      }
+    }
+
     // Review Focus 4: the surround is the file's, black whatever the theme;
     // the bar and the controls are the application's, and follow the theme
     // it was told to use rather than the system's.
