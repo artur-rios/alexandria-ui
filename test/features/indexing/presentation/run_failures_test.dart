@@ -384,5 +384,25 @@ void main() {
         );
       },
     );
+
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (state, failures) in [
+        ('Listed', failing(20)),
+        ('None', const <RunFailure>[]),
+      ]) {
+        testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+            '_WhenRunFailuresAre${state}_ThenNothingOverflows', (tester) async {
+          scaleTheText(tester, scale);
+          await openTheList(
+            tester,
+            failures: failures,
+            size: const Size(1024, 640),
+          );
+
+          expect(find.byType(RunFailuresScreen), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
   });
 }

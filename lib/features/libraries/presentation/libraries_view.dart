@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +13,8 @@ import '../../indexing/domain/index_run.dart';
 import '../../shell/domain/shell_destination.dart';
 import '../../shell/presentation/async_state_view.dart';
 import '../../shell/presentation/confirmation_dialog.dart';
+import '../../shell/presentation/shell_empty_view.dart';
+import '../../shell/presentation/two_line_row.dart';
 import '../domain/library.dart';
 import '../domain/library_order.dart';
 import 'library_name_dialog.dart';
@@ -31,58 +34,66 @@ Future<void> openManageLibraries(BuildContext context) => showDialog<void>(
 class _ManageLibrariesDialog extends StatelessWidget {
   const _ManageLibrariesDialog();
 
+  /// How wide the dialog is at most: wider than the theme's dialogs, which
+  /// are at most a form's width (`BifrostSizes.dialogMax`), because a row
+  /// here holds a name, a path, a run's status and four actions.
+  static const double maxWidth = 760;
+
+  /// How tall the dialog is at most.
+  static const double maxHeight = 720;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    // The dialog's own surface shows through the scaffold and its bar. Zero
+    // alpha rather than `Colors.transparent`: BR-18 keeps every color literal
+    // out of the widget tree.
+    final clear = Theme.of(context).colorScheme.surface.withValues(alpha: 0);
 
+    // The theme's dialog shape and surface, at a page's size. The snackbars
+    // below are drawn to its rounded edge.
     return Dialog(
-      // The snackbars below are drawn to the dialog's rounded edge.
       clipBehavior: Clip.antiAlias,
-      // Wider than the theme's dialogs, which are at most a form's width: a
-      // row here holds a name, a path, a run's status and four actions.
-      constraints: const BoxConstraints(maxWidth: 760, maxHeight: 720),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760, maxHeight: 720),
-        // A messenger and a scaffold of its own, so what an add, a scan, a
-        // move or a removal answers is said inside the dialog: the shell's
-        // scaffold is under the modal barrier, where a snackbar is dimmed
-        // and, at the minimum window, mostly covered.
-        //
-        // The scaffold lets the dialog's own surface show through. Zero alpha
-        // rather than `Colors.transparent`: BR-18 keeps every color literal
-        // out of the widget tree.
-        child: ScaffoldMessenger(
-          child: Scaffold(
-            backgroundColor: Theme.of(
-              context,
-            ).colorScheme.surface.withValues(alpha: 0),
-            body: Padding(
-              padding: const EdgeInsets.all(BifrostSpace.s24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l10n.libraryMenuLibraries,
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: MaterialLocalizations.of(
-                          context,
-                        ).closeButtonTooltip,
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: BifrostSpace.s16),
-                  const Expanded(child: LibrariesView()),
-                ],
+      constraints: const BoxConstraints(
+        maxWidth: maxWidth,
+        maxHeight: maxHeight,
+      ),
+      // A messenger and a scaffold of its own, so what an add, a scan, a
+      // move or a removal answers is said inside the dialog: the shell's
+      // scaffold is under the modal barrier, where a toast is dimmed and,
+      // at the minimum window, mostly covered.
+      child: ScaffoldMessenger(
+        child: Scaffold(
+          backgroundColor: clear,
+          // Material's toolbar height and the theme's title style: a dialog's
+          // bar, its title and its close button on the content's edges.
+          appBar: AppBar(
+            primary: false,
+            automaticallyImplyLeading: false,
+            backgroundColor: clear,
+            titleSpacing: BifrostSpace.s24,
+            // The close button's glyph ends where the content does: its box
+            // is a 24 px glyph in 48.
+            actionsPadding: const EdgeInsets.only(right: BifrostSpace.s12),
+            title: Text(l10n.libraryMenuLibraries),
+            actions: [
+              IconButton(
+                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.of(context).pop(),
               ),
+            ],
+          ),
+          // No padding at the bottom: the list runs to the dialog's edge and
+          // keeps its own last gap.
+          body: const Padding(
+            padding: EdgeInsets.fromLTRB(
+              BifrostSpace.s24,
+              BifrostSpace.s8,
+              BifrostSpace.s24,
+              0,
             ),
+            child: LibrariesView(),
           ),
         ),
       ),
@@ -108,7 +119,7 @@ class LibrariesView extends ConsumerWidget {
     final theme = Theme.of(context);
     final libraries = ref.watch(librariesControllerProvider);
 
-    return Column(
+    final head = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(l10n.librariesExplanation, style: theme.textTheme.bodyMedium),
@@ -130,30 +141,103 @@ class LibrariesView extends ConsumerWidget {
         ),
         const SizedBox(height: BifrostSpace.s16),
         const LibraryRefreshReport(),
-        Expanded(
-          child: AsyncStateView(
-            value: libraries,
-            onRetry: ref.read(librariesControllerProvider.notifier).reload,
-            isEmpty: (libraries) => libraries.isEmpty,
-            emptyBuilder: (context) => Center(child: Text(l10n.librariesNone)),
-            builder: (context, libraries) {
-              // A–Z as the left menu and home list them, not in the core's
-              // order: it sorts byte by byte, so "alpha" would follow "Zeta".
-              final sorted = [...libraries]..sort(byLibraryName);
-
-              return ListView.builder(
-                itemCount: sorted.length,
-                itemBuilder: (context, index) =>
-                    _LibraryRow(library: sorted[index]),
-              );
-            },
-          ),
-        ),
       ],
+    );
+
+    // The head gives way before the list does: where large text makes it
+    // taller than the dialog leaves it, it scrolls, and the list keeps a
+    // row's height at least (the theme's, unscaled: the view is also drawn
+    // under hosts that give no row styles to measure).
+    return LayoutBuilder(
+      builder: (context, room) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: math.max(0, room.maxHeight - BifrostSizes.row),
+            ),
+            child: _Head(child: head),
+          ),
+          Expanded(
+            child: AsyncStateView(
+              value: libraries,
+              onRetry: ref.read(librariesControllerProvider.notifier).reload,
+              isEmpty: (libraries) => libraries.isEmpty,
+              emptyBuilder: (context) => ShellStateScroll(
+                child: ShellEmptyView(message: l10n.librariesNone),
+              ),
+              builder: (context, libraries) {
+                // A–Z as the left menu and home list them, not in the core's
+                // order: it sorts byte by byte, so "alpha" would follow
+                // "Zeta".
+                final sorted = [...libraries]..sort(byLibraryName);
+
+                // The cards stand apart by the list's own gap (Bifrost's
+                // cards have no margin), and the list ends with its last gap:
+                // it runs to the dialog's edge.
+                return ListView.separated(
+                  padding: const EdgeInsets.only(bottom: BifrostSpace.s24),
+                  itemCount: sorted.length,
+                  separatorBuilder: (context, index) =>
+                      const SizedBox(height: BifrostSpace.s8),
+                  itemBuilder: (context, index) =>
+                      _LibraryRow(library: sorted[index]),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
+/// The part of Manage libraries above the list, scrolling where it is taller
+/// than its room.
+///
+/// Its scrollbar always shows while it does, so an action cut off at the fold
+/// says so; with nothing to scroll there is no bar.
+class _Head extends StatefulWidget {
+  const _Head({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_Head> createState() => _HeadState();
+}
+
+class _HeadState extends State<_Head> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scrollbar(
+    controller: _scroll,
+    thumbVisibility: true,
+    child: ScrollConfiguration(
+      // This bar is the head's only one: on the desktop the platform's
+      // scroll behaviour would add a second.
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      // Never the dialog's primary scroll: the list under it is.
+      child: SingleChildScrollView(
+        controller: _scroll,
+        primary: false,
+        child: widget.child,
+      ),
+    ),
+  );
+}
+
+/// One library: a two-line row (`TwoLineRow`), its name over its folder with
+/// its four actions, and its run under it, on a card.
+///
+/// The row is one height whatever the name and the folder; a long one is cut.
+/// The run is the card's, under the row.
 class _LibraryRow extends ConsumerWidget {
   const _LibraryRow({required this.library});
 
@@ -167,10 +251,14 @@ class _LibraryRow extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ListTile(
+          TwoLineRow(
             leading: const Icon(Icons.folder_special_outlined),
-            title: Text(library.name),
-            subtitle: Text(library.rootPath),
+            name: Text(
+              library.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            line: library.rootPath,
             // Its folders, in the main area (library navigation design §4),
             // with the dialog out of the way.
             onTap: () {
@@ -231,6 +319,7 @@ void openLibrariesAndAdd(BuildContext context, WidgetRef ref) =>
 /// screen, and nothing is stored.
 Future<void> addLibrary(BuildContext context, WidgetRef ref) async {
   final l10n = AppLocalizations.of(context);
+  final host = _reportHost(context);
 
   final path = await ref.read(folderPickerProvider).pickFolder();
   // Cancelling the picker asks for nothing.
@@ -244,10 +333,10 @@ Future<void> addLibrary(BuildContext context, WidgetRef ref) async {
   final failure = await ref
       .read(librariesControllerProvider.notifier)
       .register(name: name, rootPath: path);
-  if (failure == null || !context.mounted) return;
+  if (failure == null || !host.mounted) return;
 
   _say(
-    context,
+    host,
     failure is ConflictFailure
         ? l10n.libraryOverlaps
         : failure.localizedMessage(l10n),
@@ -261,14 +350,15 @@ Future<void> scanLibrary(
   Library library,
 ) async {
   final l10n = AppLocalizations.of(context);
+  final host = _reportHost(context);
 
   final failure = await ref
       .read(indexRunsControllerProvider.notifier)
       .startLibraryIndex(library.uuid);
-  if (failure == null || !context.mounted) return;
+  if (failure == null || !host.mounted) return;
 
   _say(
-    context,
+    host,
     failure is ConflictFailure
         ? l10n.libraryScanConflict
         : '${l10n.libraryScanFailed} ${failure.localizedMessage(l10n)}',
@@ -286,18 +376,19 @@ Future<void> moveLibrary(
   Library library,
 ) async {
   final l10n = AppLocalizations.of(context);
+  final host = _reportHost(context);
   final to = await ref.read(folderPickerProvider).pickFolder();
   if (to == null || !context.mounted) return;
 
   final failure = await ref
       .read(librariesControllerProvider.notifier)
       .move(uuid: library.uuid, rootPath: to);
-  if (failure == null || !context.mounted) return;
+  if (failure == null || !host.mounted) return;
 
   // A conflict is a folder overlapping another library, or a library whose
   // run is not finished: the core refuses to move a folder it is walking.
   _say(
-    context,
+    host,
     failure is ConflictFailure
         ? l10n.libraryMoveConflict
         : failure.localizedMessage(l10n),
@@ -311,6 +402,7 @@ Future<void> removeLibrary(
   Library library,
 ) async {
   final l10n = AppLocalizations.of(context);
+  final host = _reportHost(context);
 
   // The core deletes a paused run with its library, and the owner may be
   // counting on resuming it: said, so it is not a surprise.
@@ -337,24 +429,31 @@ Future<void> removeLibrary(
   final failure = await ref
       .read(librariesControllerProvider.notifier)
       .remove(library.uuid);
-  if (failure == null || !context.mounted) return;
+  if (failure == null || !host.mounted) return;
 
   // The one conflict a removal answers: a scan of the library is running.
   _say(
-    context,
+    host,
     failure is ConflictFailure
         ? l10n.libraryRemoveRunning
         : failure.localizedMessage(l10n),
   );
 }
 
-/// Says [message] over whatever is showing.
-///
-/// On the nearest messenger: inside Manage libraries, the dialog's own; from
-/// a library's header, the shell's.
-void _say(BuildContext context, String message) => ScaffoldMessenger.of(
-  context,
-).showSnackBar(SnackBar(content: Text(message)));
+/// Where what an action answers is said, taken from [context] before the
+/// action waits: the nearest scaffold's context, which is under the nearest
+/// messenger (inside Manage libraries, the dialog's own; from a library's
+/// header or the menus, the shell's) and outlives the row, the header or the
+/// menu that asked, which the answer may have rebuilt or taken away. The
+/// root navigator's where no scaffold is above [context].
+BuildContext _reportHost(BuildContext context) =>
+    Scaffold.maybeOf(context)?.context ??
+    Navigator.of(context, rootNavigator: true).context;
+
+/// Says [message] over whatever is showing, as a toast through the messenger
+/// [host] reaches (see [_reportHost]).
+void _say(BuildContext host, String message) =>
+    BifrostToast.show(host, message);
 
 /// The last segment of [path], which is what the folder is called.
 ///
