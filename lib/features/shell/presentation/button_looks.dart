@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/playback_colors.dart';
 
 // The looks a button takes where it is used rather than from the theme, each
-// decided here once: with the purge section's own, the only `styleFrom` of the
-// application (Decision 22's named exception, `one_rule_test.dart`). A button
+// decided here once: the destructive look (Decision 19) and the outlined
+// button on the viewers' black surround (Decision 6). With the purge
+// section's own destructive look, these are the application's only
+// `styleFrom`s, each a named exception in `one_rule_test.dart`. A button
 // that takes one keeps its type: only its colours change.
 
 /// Which of Material's buttons a look is built for: each draws its colours

@@ -7,10 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 /// Material widget where it is used. Spacing and radii come from Bifrost's
 /// tokens, not from a scale of the application's own.
 ///
-/// Three exceptions are named, each in one place (Decision 22): the theme
-/// adds the players' colours beside Bifrost's own, the menu bar lies flat in
-/// the page's bar, and a button that destroys something takes the error
-/// colours.
+/// Four exceptions are named, each in one place: Decision 22's three, the
+/// theme adding the players' colours beside Bifrost's own, the menu bar lying
+/// flat in the page's bar, and a button that destroys something taking the
+/// error colours; and a fourth, the outlined button drawn on the viewers'
+/// black surround taking the surround's `onSurround` (Decision 6). The last
+/// two are the only `styleFrom`s, listed below.
 void main() {
   /// Every `styleFrom(` the application is allowed, and why. Bifrost's theme
   /// has no destructive style yet, so a button that deletes, removes,
