@@ -8,6 +8,8 @@ import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../application/video_metadata_editor.dart';
+import '../../shell/presentation/form_dialog_content.dart';
+import '../../shell/presentation/icon_beside_text.dart';
 import '../domain/file_details.dart';
 import '../domain/video_metadata.dart';
 import 'file_details_view.dart';
@@ -15,7 +17,9 @@ import 'file_details_view.dart';
 /// The video metadata form (UC-16, FR-ME-02).
 ///
 /// A dialog over the detail view it was opened from: the owner is correcting
-/// one record and should land back on it.
+/// one record and should land back on it. Bifrost's dialog, a form's width
+/// (Decision 20); it scrolls its fields where they are taller than the
+/// window.
 class VideoMetadataForm extends ConsumerStatefulWidget {
   /// Creates the form.
   const VideoMetadataForm({super.key});
@@ -30,7 +34,8 @@ class VideoMetadataForm extends ConsumerStatefulWidget {
         .read(videoMetadataEditorProvider.notifier)
         .open(details.file.uuid, VideoMetadata.fromDetails(details.metadata));
 
-    return showDialog<void>(
+    // Left by the barrier, by Escape and by Cancel, as before.
+    return showBifrostDialogRoute<void>(
       context: context,
       builder: (context) => const VideoMetadataForm(),
     );
@@ -88,98 +93,95 @@ class _VideoMetadataFormState extends ConsumerState<VideoMetadataForm> {
 
     final marking = MediaKind.fromWireName(state.draft[VideoField.mediaKind]);
 
-    return AlertDialog(
-      title: Text(l10n.videoMetadataTitle),
-      content: SizedBox(
-        width: 460,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final field in VideoField.values)
-                if (!field.isChoice) ...[
-                  TextField(
-                    controller: _controllers[field],
-                    enabled: !state.isSaving,
-                    // FR-UX-11: the form opens ready to be typed into, the
-                    // same way the rename dialog and the bookmark form do.
-                    autofocus: field == VideoField.values.first,
-                    keyboardType: field.isNumeric
-                        ? TextInputType.number
-                        : TextInputType.text,
-                    decoration: InputDecoration(
-                      labelText: _label(field, l10n),
-                      // AF-01: the field is marked with what is wrong with it,
-                      // and nothing was sent.
-                      errorText: state.errors[field] == null
-                          ? null
-                          : _errorText(state.errors[field]!, l10n),
-                    ),
-                    onChanged: (value) => editor.edit(field, value),
-                    // Return saves, from whichever field the owner is in
-                    // (FR-UX-11).
-                    onSubmitted: (_) => state.isSaving ? null : editor.submit(),
+    return BifrostDialogLayout(
+      title: l10n.videoMetadataTitle,
+      content: FormDialogContent(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final field in VideoField.values)
+              if (!field.isChoice) ...[
+                TextField(
+                  controller: _controllers[field],
+                  enabled: !state.isSaving,
+                  // FR-UX-11: the form opens ready to be typed into, the
+                  // same way the rename dialog and the bookmark form do.
+                  autofocus: field == VideoField.values.first,
+                  keyboardType: field.isNumeric
+                      ? TextInputType.number
+                      : TextInputType.text,
+                  decoration: InputDecoration(
+                    labelText: _label(field, l10n),
+                    // AF-01: the field is marked with what is wrong with it,
+                    // and nothing was sent.
+                    errorText: state.errors[field] == null
+                        ? null
+                        : _errorText(state.errors[field]!, l10n),
                   ),
-                  const SizedBox(height: BifrostSpace.s8),
-                ],
-
-              // FR-ME-02's own field. A pair of options rather than a text
-              // field, because there are two answers and neither is spelled by
-              // the owner.
-              const SizedBox(height: BifrostSpace.s4),
-              Text(
-                l10n.videoMetadataFieldMediaKind,
-                style: theme.textTheme.titleSmall,
-              ),
-              RadioGroup<String>(
-                groupValue: marking?.wireName,
-                // Guarded inside rather than by a null callback: the group
-                // takes a non-nullable handler, and a disabled group would
-                // also grey out what the marking currently is, which is the
-                // one thing AF-03's question is about.
-                onChanged: (wireName) {
-                  if (state.isSaving) return;
-                  final kind = MediaKind.fromWireName(wireName);
-                  if (kind != null) editor.markAs(kind);
-                },
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final kind in MediaKind.values)
-                      RadioListTile<String>(
-                        value: kind.wireName,
-                        title: Text(_markingLabel(kind, l10n)),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                  ],
+                  onChanged: (value) => editor.edit(field, value),
+                  // Return saves, from whichever field the owner is in
+                  // (FR-UX-11).
+                  onSubmitted: (_) => state.isSaving ? null : editor.submit(),
                 ),
-              ),
-
-              // AF-03: what the confirmation is about, in the form rather than
-              // in a dialog over it — the owner is being asked about a field
-              // they can see, and moving the question away from it would hide
-              // what it is about.
-              if (state.isConfirmingMarkingChange) ...[
                 const SizedBox(height: BifrostSpace.s8),
-                _MarkingChangeWarning(
-                  onConfirm: editor.confirmMarkingChange,
-                  onCancel: editor.cancelMarkingChange,
-                ),
               ],
 
-              // AF-02: the core disagreed, and its reason is the final word.
-              if (state.rejection case final rejection?) ...[
-                const SizedBox(height: BifrostSpace.s4),
-                Text(
-                  rejection.localizedMessage(l10n),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
-                ),
-              ],
+            // FR-ME-02's own field. A pair of options rather than a text
+            // field, because there are two answers and neither is spelled by
+            // the owner.
+            const SizedBox(height: BifrostSpace.s4),
+            Text(
+              l10n.videoMetadataFieldMediaKind,
+              style: theme.textTheme.titleSmall,
+            ),
+            RadioGroup<String>(
+              groupValue: marking?.wireName,
+              // Guarded inside rather than by a null callback: the group
+              // takes a non-nullable handler, and a disabled group would
+              // also grey out what the marking currently is, which is the
+              // one thing AF-03's question is about.
+              onChanged: (wireName) {
+                if (state.isSaving) return;
+                final kind = MediaKind.fromWireName(wireName);
+                if (kind != null) editor.markAs(kind);
+              },
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final kind in MediaKind.values)
+                    RadioListTile<String>(
+                      value: kind.wireName,
+                      title: Text(_markingLabel(kind, l10n)),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                ],
+              ),
+            ),
+
+            // AF-03: what the confirmation is about, in the form rather than
+            // in a dialog over it — the owner is being asked about a field
+            // they can see, and moving the question away from it would hide
+            // what it is about.
+            if (state.isConfirmingMarkingChange) ...[
+              const SizedBox(height: BifrostSpace.s8),
+              _MarkingChangeWarning(
+                onConfirm: editor.confirmMarkingChange,
+                onCancel: editor.cancelMarkingChange,
+              ),
             ],
-          ),
+
+            // AF-02: the core disagreed, and its reason is the final word,
+            // said as a failure's line: its icon beside its words.
+            if (state.rejection case final rejection?) ...[
+              const SizedBox(height: BifrostSpace.s4),
+              IconBesideText.error(
+                rejection.localizedMessage(l10n),
+                style: theme.textTheme.bodySmall,
+                iconSize: BifrostSpace.s16,
+              ),
+            ],
+          ],
         ),
       ),
       actions: [
@@ -253,8 +255,13 @@ class _MarkingChangeWarning extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            l10n.videoMetadataMarkingWarning,
+          // A warning: its icon in the warning colour beside its words in
+          // the container's own text colour, so the colour of the box does
+          // not carry it alone.
+          IconBesideText(
+            text: l10n.videoMetadataMarkingWarning,
+            icon: Icons.warning_amber,
+            colour: BifrostColors.of(context).warning,
             style: TextStyle(color: theme.colorScheme.onErrorContainer),
           ),
           const SizedBox(height: BifrostSpace.s8),

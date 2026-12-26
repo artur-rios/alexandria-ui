@@ -3,11 +3,14 @@ import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/failures/core_status.dart';
 import 'package:alexandria_ui/core/failures/failure.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/failures/failure_messages.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_name.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/catalog/presentation/rename_file_dialog.dart';
+import 'package:alexandria_ui/features/catalog/presentation/file_details_view.dart';
+import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
 import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
 import '../../../support/dialog_ways_out.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_library_gateway.dart';
@@ -39,6 +43,7 @@ void main() {
     HostFileSystem host = HostFileSystem.posix,
     Locale? locale,
     ThemeMode themeMode = ThemeMode.light,
+    Size surfaceSize = const Size(1440, 1000),
   }) async {
     final loaded = details ?? aNote();
     final gateway = FakeCatalogGateway(
@@ -54,7 +59,7 @@ void main() {
     final container = await tester.pumpShell(
       locale: locale,
       themeMode: themeMode,
-      surfaceSize: const Size(1440, 1000),
+      surfaceSize: surfaceSize,
       extraOverrides: <Override>[
         catalogGatewayProvider.overrideWithValue(gateway),
         hostFileSystemProvider.overrideWithValue(host),
@@ -69,6 +74,9 @@ void main() {
 
     if (!loaded.isDeleted) {
       // Main flow step 1: renaming is offered from the file's detail view.
+      // Scrolled to first: in a small window it is below the details' fold.
+      await tester.ensureVisible(find.byIcon(Icons.drive_file_rename_outline));
+      await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.drive_file_rename_outline));
       await tester.pumpAndSettle();
     }
@@ -473,6 +481,151 @@ void main() {
           );
         },
       );
+    }
+  });
+
+  /// The form's dialog: the `AlertDialog` it is drawn in.
+  Finder theDialog() => find.descendant(
+    of: find.byType(RenameFileDialog),
+    matching: find.byType(AlertDialog),
+  );
+
+  /// The dialog's own surface, as wide and as tall as it is drawn.
+  Finder surface() =>
+      find.descendant(of: theDialog(), matching: find.byType(Material)).first;
+
+  group("drawn as Bifrost's dialog", () {
+    const diskFailure = FileRenameOutcome.failed(
+      failure: Failure.disk(family: CoreStatusFamily.file, code: FILE_ERR_DISK),
+    );
+
+    testWidgets('GivenRenameFileDialogAt1280_WhenOpened'
+        '_ThenItIsAnAlertDialog560WideWithTodaysTitle', (tester) async {
+      await openDialog(tester, surfaceSize: const Size(1280, 800));
+
+      expect(theDialog(), findsOneWidget);
+      expect(
+        (tester.widget<AlertDialog>(theDialog()).title! as Text).data,
+        messages(tester).renameTitle,
+      );
+      expect(tester.getSize(surface()).width, BifrostSizes.dialogMax);
+    });
+
+    // The plan's global constraint: the minimum window, text at 1.5× and 2×,
+    // with the most the form can show.
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+          '_WhenRenameFileDialogIsOpen_ThenItScrollsAndNothingOverflows', (
+        tester,
+      ) async {
+        scaleTheText(tester, scale);
+        await openDialog(
+          tester,
+          surfaceSize: const Size(1024, 640),
+          outcomes: const [diskFailure],
+        );
+        await enter(tester, 'Blue.md');
+        await rename(tester);
+
+        expect(tester.takeException(), isNull);
+        final dialog = tester.getRect(surface());
+        expect(dialog.top, greaterThanOrEqualTo(0));
+        expect(dialog.bottom, lessThanOrEqualTo(640));
+        final lastPart = find.text(messages(tester).renameNothingChanged);
+        final scrollable = find.ancestor(
+          of: lastPart,
+          matching: find.byType(Scrollable),
+        );
+        expect(scrollable, findsWidgets);
+
+        await tester.ensureVisible(lastPart);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getRect(lastPart).bottom,
+          lessThanOrEqualTo(tester.getRect(surface()).bottom),
+        );
+      });
+    }
+
+    testWidgets('GivenADiskFailure_WhenItIsReported'
+        '_ThenItIsAnErrorIconBesideItsWords', (tester) async {
+      await openDialog(tester, outcomes: const [diskFailure]);
+
+      await enter(tester, 'Blue.md');
+      await rename(tester);
+
+      tester.expectAFailuresLine(
+        RenameFileDialog,
+        const Failure.disk(
+          family: CoreStatusFamily.file,
+          code: FILE_ERR_DISK,
+        ).localizedMessage(messages(tester)),
+      );
+      // What did not change stays the muted small words under it.
+      expect(
+        find.descendant(
+          of: find.byType(RenameFileDialog),
+          matching: find.widgetWithText(
+            IconBesideText,
+            messages(tester).renameNothingChanged,
+          ),
+        ),
+        findsNothing,
+      );
+    });
+  });
+
+  // Review Focus 5: every way out of the form is what it was, and the
+  // keyboard starts in its first field.
+  group('the ways out', () {
+    testWidgets(
+      'GivenRenameFileDialog_WhenOpened_ThenItsFirstFieldHasTheFocus',
+      (tester) async {
+        await openDialog(tester, surfaceSize: const Size(1440, 1000));
+
+        expect(
+          fieldHasTheFocus(
+            tester,
+            find.descendant(
+              of: find.byType(RenameFileDialog),
+              matching: find.byType(TextField),
+            ),
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    for (final way in [...WayOut.values, null]) {
+      final by = way?.label ?? 'Cancel';
+      testWidgets('GivenRenameFileDialog_WhenLeftBy$by'
+          '_ThenItClosesAndNothingIsWritten', (tester) async {
+        final (_, gateway) = await openDialog(
+          tester,
+          surfaceSize: const Size(1440, 1000),
+        );
+
+        if (way == null) {
+          await tester.tap(
+            find.descendant(
+              of: find.byType(RenameFileDialog),
+              matching: find.widgetWithText(
+                TextButton,
+                messages(tester).cancel,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        } else {
+          await leaveBy(tester, way);
+        }
+
+        expect(find.byType(RenameFileDialog), findsNothing);
+        expect(gateway.renames, isEmpty);
+        // Back on the file's details, which stay open.
+        expect(find.byType(FileDetailsView), findsOneWidget);
+      });
     }
   });
 }

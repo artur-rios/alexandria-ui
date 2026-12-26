@@ -7,12 +7,16 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
+import '../../shell/presentation/form_dialog_content.dart';
+import '../../shell/presentation/icon_beside_text.dart';
 import '../application/file_rename_controller.dart';
 import '../domain/catalog_file.dart';
 import '../domain/file_name.dart';
 import 'file_details_view.dart';
 
 /// The rename dialog (UC-17, FR-ME-04).
+///
+/// Bifrost's dialog, a form's width (Decision 20).
 class RenameFileDialog extends ConsumerStatefulWidget {
   /// Creates the dialog.
   const RenameFileDialog({super.key});
@@ -25,7 +29,8 @@ class RenameFileDialog extends ConsumerStatefulWidget {
   ) {
     ref.read(fileRenameControllerProvider.notifier).open(file.uuid, file.name);
 
-    return showDialog<void>(
+    // Left by the barrier, by Escape and by Cancel, as before.
+    return showBifrostDialogRoute<void>(
       context: context,
       builder: (context) => const RenameFileDialog(),
     );
@@ -68,10 +73,9 @@ class _RenameFileDialogState extends ConsumerState<RenameFileDialog> {
       }
     });
 
-    return AlertDialog(
-      title: Text(l10n.renameTitle),
-      content: SizedBox(
-        width: 420,
+    return BifrostDialogLayout(
+      title: l10n.renameTitle,
+      content: FormDialogContent(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -94,15 +98,15 @@ class _RenameFileDialogState extends ConsumerState<RenameFileDialog> {
               onSubmitted: (_) => unawaited(controller.submit()),
             ),
 
-            // AF-02: what the core refused, and the promise that goes with a
-            // disk failure — neither the catalog nor the file changed.
+            // AF-02: what the core refused, as a failure's line (its icon
+            // beside its words), and the promise that goes with a disk
+            // failure — neither the catalog nor the file changed.
             if (state.failure case final failure?) ...[
               const SizedBox(height: BifrostSpace.s8),
-              Text(
+              IconBesideText.error(
                 failure.localizedMessage(l10n),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
+                style: theme.textTheme.bodySmall,
+                iconSize: BifrostSpace.s16,
               ),
               const SizedBox(height: BifrostSpace.s4),
               Text(

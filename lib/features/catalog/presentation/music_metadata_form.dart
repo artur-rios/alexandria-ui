@@ -8,6 +8,8 @@ import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../../catalog/application/music_metadata_editor.dart';
+import '../../shell/presentation/form_dialog_content.dart';
+import '../../shell/presentation/icon_beside_text.dart';
 import '../domain/file_details.dart';
 import '../domain/music_metadata.dart';
 import 'file_details_view.dart';
@@ -16,7 +18,9 @@ import 'file_details_view.dart';
 ///
 /// A dialog over the detail view it was opened from, for the same reason the
 /// detail view is a dialog over the listing: the owner is correcting one
-/// record and should land back on it.
+/// record and should land back on it. Bifrost's dialog, a form's width
+/// (Decision 20); it scrolls its fields where they are taller than the
+/// window.
 class MusicMetadataForm extends ConsumerStatefulWidget {
   /// Creates the form.
   const MusicMetadataForm({super.key});
@@ -31,7 +35,8 @@ class MusicMetadataForm extends ConsumerStatefulWidget {
         .read(musicMetadataEditorProvider.notifier)
         .open(details.file.uuid, MusicMetadata.fromDetails(details.metadata));
 
-    return showDialog<void>(
+    // Left by the barrier, by Escape and by Cancel, as before.
+    return showBifrostDialogRoute<void>(
       context: context,
       builder: (context) => const MusicMetadataForm(),
     );
@@ -79,59 +84,56 @@ class _MusicMetadataFormState extends ConsumerState<MusicMetadataForm> {
       }
     });
 
-    return AlertDialog(
-      title: Text(l10n.musicMetadataTitle),
-      content: SizedBox(
-        width: 460,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final field in MusicField.values) ...[
-                TextField(
-                  controller: _controllers[field],
-                  enabled: !state.isSaving,
-                  // FR-UX-11: the form opens ready to be typed into, the same
-                  // way the rename dialog and the bookmark form do.
-                  autofocus: field == MusicField.values.first,
-                  keyboardType: field.isNumeric
-                      ? TextInputType.number
-                      : TextInputType.text,
-                  decoration: InputDecoration(
-                    labelText: _label(field, l10n),
-                    // AF-01: the field is marked with what is wrong with it,
-                    // and nothing was sent.
-                    errorText: state.errors[field] == null
-                        ? null
-                        : _errorText(state.errors[field]!, l10n),
-                  ),
-                  onChanged: (value) => ref
-                      .read(musicMetadataEditorProvider.notifier)
-                      .edit(field, value),
-                  // Return saves, from whichever field the owner is in
-                  // (FR-UX-11) — the same action the button carries, so a
-                  // form of a dozen fields does not have to be tabbed to the
-                  // end of before it can be sent.
-                  onSubmitted: (_) => state.isSaving
+    return BifrostDialogLayout(
+      title: l10n.musicMetadataTitle,
+      content: FormDialogContent(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final field in MusicField.values) ...[
+              TextField(
+                controller: _controllers[field],
+                enabled: !state.isSaving,
+                // FR-UX-11: the form opens ready to be typed into, the same
+                // way the rename dialog and the bookmark form do.
+                autofocus: field == MusicField.values.first,
+                keyboardType: field.isNumeric
+                    ? TextInputType.number
+                    : TextInputType.text,
+                decoration: InputDecoration(
+                  labelText: _label(field, l10n),
+                  // AF-01: the field is marked with what is wrong with it,
+                  // and nothing was sent.
+                  errorText: state.errors[field] == null
                       ? null
-                      : ref.read(musicMetadataEditorProvider.notifier).submit(),
+                      : _errorText(state.errors[field]!, l10n),
                 ),
-                const SizedBox(height: BifrostSpace.s8),
-              ],
-
-              // AF-02: the core disagreed, and its reason is the final word.
-              if (state.rejection case final rejection?) ...[
-                const SizedBox(height: BifrostSpace.s4),
-                Text(
-                  rejection.localizedMessage(l10n),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.error,
-                  ),
-                ),
-              ],
+                onChanged: (value) => ref
+                    .read(musicMetadataEditorProvider.notifier)
+                    .edit(field, value),
+                // Return saves, from whichever field the owner is in
+                // (FR-UX-11) — the same action the button carries, so a
+                // form of a dozen fields does not have to be tabbed to the
+                // end of before it can be sent.
+                onSubmitted: (_) => state.isSaving
+                    ? null
+                    : ref.read(musicMetadataEditorProvider.notifier).submit(),
+              ),
+              const SizedBox(height: BifrostSpace.s8),
             ],
-          ),
+
+            // AF-02: the core disagreed, and its reason is the final word,
+            // said as a failure's line: its icon beside its words.
+            if (state.rejection case final rejection?) ...[
+              const SizedBox(height: BifrostSpace.s4),
+              IconBesideText.error(
+                rejection.localizedMessage(l10n),
+                style: Theme.of(context).textTheme.bodySmall,
+                iconSize: BifrostSpace.s16,
+              ),
+            ],
+          ],
         ),
       ),
       actions: [
