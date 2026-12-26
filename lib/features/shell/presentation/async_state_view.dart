@@ -69,16 +69,18 @@ class AsyncStateView<T> extends StatelessWidget {
 }
 
 /// The loading state every operation shows while it runs (FR-UX-08).
+///
+/// Bifrost's loading state, with no label of its own on screen: the state is
+/// announced as "Loading", as it always was, and not written under the
+/// indicator.
 class ShellLoadingView extends StatelessWidget {
   /// Creates the loading state.
   const ShellLoadingView({super.key});
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Semantics(
-      label: AppLocalizations.of(context).loading,
-      child: const CircularProgressIndicator(),
-    ),
+  Widget build(BuildContext context) => Semantics(
+    label: AppLocalizations.of(context).loading,
+    child: const BifrostLoadingState(),
   );
 }
 
@@ -86,6 +88,11 @@ class ShellLoadingView extends StatelessWidget {
 ///
 /// The message is derived from the failure's variant; the core's status code
 /// goes to the log and never to the screen.
+///
+/// The application's own rather than Bifrost's error state: what it has to
+/// say is a sentence with no title, which Bifrost's state would have to
+/// promote to a heading. It is drawn from the same tokens, spaced as
+/// Bifrost's states are, and scrolls where it is taller than its room.
 class ShellFailureView extends StatelessWidget {
   /// Creates the failure state for [failure].
   const ShellFailureView({required this.onRetry, this.failure, super.key});
@@ -106,26 +113,27 @@ class ShellFailureView extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
 
-    return Center(
+    return ShellStateScroll(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
+        constraints: const BoxConstraints(maxWidth: BifrostSizes.formMax),
         child: Padding(
-          padding: const EdgeInsets.all(BifrostSpace.s32),
+          padding: const EdgeInsets.all(BifrostSpace.s24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.error_outline,
-                size: BifrostSpace.s32,
-                color: theme.colorScheme.error,
+              ExcludeSemantics(
+                child: Icon(
+                  Icons.error_outline,
+                  color: BifrostColors.of(context).error,
+                ),
               ),
-              const SizedBox(height: BifrostSpace.s16),
+              const SizedBox(height: BifrostSpace.s12),
               Text(
                 failure?.localizedMessage(l10n) ?? l10n.failureUnexpected,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium,
               ),
-              const SizedBox(height: BifrostSpace.s24),
+              const SizedBox(height: BifrostSpace.s16),
               // Autofocused: on a failure state the retry *is* the screen's
               // primary action, and FR-UX-11 wants it reachable without a
               // pointer.
@@ -141,4 +149,33 @@ class ShellFailureView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A state view centred in its room, and scrolling where it is taller.
+///
+/// Bifrost's state views are a centred column that does not scroll: in a
+/// short panel with large text the column is taller than the room the
+/// controls above it leave, and would overflow. Every state of the shell
+/// (a failure here, an empty state of a page) stands in this.
+class ShellStateScroll extends StatelessWidget {
+  /// Creates the room for [child].
+  const ShellStateScroll({required this.child, super.key});
+
+  /// The state view.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) => SingleChildScrollView(
+      // Never the screen's primary scroll: the list it stands in for is.
+      primary: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: room.hasBoundedWidth ? room.maxWidth : 0,
+          minHeight: room.hasBoundedHeight ? room.maxHeight : 0,
+        ),
+        child: Center(child: child),
+      ),
+    ),
+  );
 }

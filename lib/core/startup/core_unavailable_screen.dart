@@ -26,44 +26,54 @@ class CoreUnavailableScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
 
+    // On the theme's page background (the scaffold's), from Bifrost's
+    // tokens: a state of the whole window, laid out as a page reads rather
+    // than centred like a state inside one.
     return Scaffold(
       body: Center(
-        child: ConstrainedBox(
-          // Bounded so the message stays readable on a wide display rather than
-          // running the full width of the window.
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Padding(
-            padding: const EdgeInsets.all(BifrostSpace.s40),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.report_outlined,
-                  size: BifrostSizes.control,
-                  color: theme.colorScheme.error,
-                ),
-                const SizedBox(height: BifrostSpace.s16),
-                Text(
-                  l10n.coreUnavailableTitle,
-                  style: theme.textTheme.headlineSmall,
-                ),
-                const SizedBox(height: BifrostSpace.s8),
-                Text(
-                  failure.localizedMessage(l10n),
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: BifrostSpace.s24),
-                // Autofocused so the screen's primary action is reachable from
-                // the keyboard without a pointer (FR-UX-11).
-                FilledButton.icon(
-                  autofocus: true,
-                  onPressed: () =>
-                      ref.read(startupControllerProvider.notifier).retry(),
-                  icon: const Icon(Icons.refresh),
-                  label: Text(l10n.retry),
-                ),
-              ],
+        // Scrolls rather than overflowing a short window with large text.
+        child: SingleChildScrollView(
+          child: ConstrainedBox(
+            // Bounded so the message stays readable on a wide display rather
+            // than running the full width of the window.
+            constraints: const BoxConstraints(maxWidth: BifrostSizes.formMax),
+            child: Padding(
+              padding: const EdgeInsets.all(BifrostSpace.s40),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.report_outlined,
+                      size: BifrostSizes.control,
+                      color: BifrostColors.of(context).error,
+                    ),
+                  ),
+                  const SizedBox(height: BifrostSpace.s12),
+                  Text(
+                    l10n.coreUnavailableTitle,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      color: BifrostColors.of(context).text,
+                    ),
+                  ),
+                  const SizedBox(height: BifrostSpace.s8),
+                  Text(
+                    failure.localizedMessage(l10n),
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: BifrostSpace.s24),
+                  // Autofocused so the screen's primary action is reachable
+                  // from the keyboard without a pointer (FR-UX-11).
+                  FilledButton.icon(
+                    autofocus: true,
+                    onPressed: () =>
+                        ref.read(startupControllerProvider.notifier).retry(),
+                    icon: const Icon(Icons.refresh),
+                    label: Text(l10n.retry),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -72,12 +82,13 @@ class CoreUnavailableScreen extends ConsumerWidget {
   }
 }
 
-/// The state shown while the startup sequence runs (FR-UX-08).
+/// The state shown while the startup sequence runs (FR-UX-08): Bifrost's
+/// loading state on the theme's page background.
 class StartupProgressScreen extends StatelessWidget {
   /// Creates the progress state.
   const StartupProgressScreen({super.key});
 
   @override
   Widget build(BuildContext context) =>
-      const Scaffold(body: Center(child: CircularProgressIndicator()));
+      const Scaffold(body: BifrostLoadingState());
 }
