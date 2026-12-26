@@ -7,6 +7,7 @@ import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
 import 'package:alexandria_ui/features/viewers/presentation/image_viewer_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -394,6 +395,31 @@ void main() {
           }
         },
       );
+    }
+
+    // The bars under the black surround are one tone, the theme's surface,
+    // as the video's controls are.
+    for (final (name, themeMode) in [
+      ('Light', ThemeMode.light),
+      ('Dark', ThemeMode.dark),
+    ]) {
+      testWidgets('GivenThe${name}Theme_WhenTheImageViewerIsOpen'
+          '_ThenItsImageBarIsTheThemesSurface', (tester) async {
+        await open(tester, themeMode: themeMode);
+
+        final bar = tester.surfaceAround(
+          tester.inPage(
+            ImageViewerScreen,
+            find.byTooltip(messages(tester).imageNext),
+          ),
+        );
+        expect(
+          bar,
+          BifrostColors.of(
+            tester.element(find.byType(ImageViewerScreen)),
+          ).surface,
+        );
+      });
     }
 
     // Decision 21.

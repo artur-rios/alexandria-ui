@@ -180,8 +180,10 @@ class _PageBar extends ConsumerWidget {
     final state = ref.watch(comicViewerControllerProvider);
     final controller = ref.read(comicViewerControllerProvider.notifier);
 
+    // Under the black surround, the bars are one tone, the theme's surface,
+    // as the video player's controls are.
     return Material(
-      color: theme.colorScheme.surfaceContainerHigh,
+      color: BifrostColors.of(context).surface,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

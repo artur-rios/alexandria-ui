@@ -467,6 +467,41 @@ void main() {
       );
     }
 
+    // The bars under the black surround are one tone, the theme's surface,
+    // as the video's controls are; the skipped-pages notice above the page
+    // bar keeps its container, and so reads apart from it.
+    for (final (name, themeMode) in [
+      ('Light', ThemeMode.light),
+      ('Dark', ThemeMode.dark),
+    ]) {
+      testWidgets('GivenThe${name}Theme_WhenAComicWithASkippedPageIsRead'
+          '_ThenItsPageBarIsTheThemesSurfaceApartFromTheNotice', (
+        tester,
+      ) async {
+        await open(
+          tester,
+          themeMode: themeMode,
+          comics: FakeComicGateway()..undecodable.add(2),
+        );
+        await tester.tap(find.byIcon(Icons.chevron_right));
+        await tester.pumpAndSettle();
+
+        final screen = tester.element(find.byType(ComicViewerScreen));
+        final bar = tester.surfaceAround(
+          tester.inPage(
+            ComicViewerScreen,
+            find.byTooltip(messages(tester).comicNextPage),
+          ),
+        );
+        expect(bar, BifrostColors.of(screen).surface);
+        final notice = tester.surfaceAround(
+          tester.inPage(ComicViewerScreen, find.byType(IconBesideText)),
+        );
+        expect(notice, Theme.of(screen).colorScheme.secondaryContainer);
+        expect(notice, isNot(bar));
+      });
+    }
+
     testWidgets('GivenTheComicViewerFailsToOpen_WhenDrawn'
         '_ThenItsFailureViewIsTheSharedFailureLayout', (tester) async {
       await open(

@@ -214,7 +214,8 @@ final List<(String, String, Color Function(ThemeData theme))> _surfaces = [
   ('background', 'the page, the footer', (theme) => _bifrost(theme).background),
   (
     'surface',
-    "a dialog or menu in dark, the video's controls",
+    'a dialog or menu in dark, the bars under the black surround (the '
+        "video's controls, the comic's page bar, the image bar)",
     (theme) => _bifrost(theme).surface,
   ),
   (
