@@ -126,7 +126,11 @@ class _Matches extends StatelessWidget {
           l10n.searchResultsFor(term),
           style: theme.textTheme.bodyMedium?.copyWith(color: muted),
         ),
-        if (!index.isComplete) const _PartialNote(),
+        if (!index.isComplete)
+          const Padding(
+            padding: EdgeInsets.only(top: BifrostSpace.s4),
+            child: _PartialNote(),
+          ),
         const SizedBox(height: BifrostSpace.s8),
 
         Expanded(
@@ -313,7 +317,9 @@ class _Highlighted extends StatelessWidget {
 /// Nothing matched (AF-01, FR-CT-09).
 ///
 /// One sentence with no title, so the shell's one-sentence empty view. A
-/// partial answer says so above it, where the results would say it.
+/// partial answer adds its note after the sentence, centred under the view
+/// in the same scroll: it says something about the answer, not something to
+/// do, so it is not the view's action.
 class _NoMatches extends StatelessWidget {
   const _NoMatches({required this.term, required this.isComplete});
 
@@ -321,20 +327,40 @@ class _NoMatches extends StatelessWidget {
   final bool isComplete;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      if (!isComplete) const _PartialNote(),
-      Expanded(
-        child: ShellStateScroll(
-          child: ShellEmptyView(
-            message: AppLocalizations.of(context).searchNoResults(term),
-            icon: Icons.search_off_outlined,
-          ),
-        ),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final view = ShellEmptyView(
+      message: AppLocalizations.of(context).searchNoResults(term),
+      icon: Icons.search_off_outlined,
+    );
+
+    return ShellStateScroll(
+      child: isComplete
+          ? view
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                view,
+                Padding(
+                  // Within the view's own margins, under its last gap.
+                  padding: const EdgeInsets.fromLTRB(
+                    BifrostSpace.s24,
+                    0,
+                    BifrostSpace.s24,
+                    BifrostSpace.s24,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: BifrostSizes.formMax,
+                    ),
+                    // As wide as its words, so that it is centred as the
+                    // sentence above it is.
+                    child: const IntrinsicWidth(child: _PartialNote()),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
 }
 
 /// Some of the catalog could not be read, so the answer may be partial
@@ -347,15 +373,12 @@ class _PartialNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final muted = BifrostColors.of(context).muted;
 
-    return Padding(
-      padding: const EdgeInsets.only(top: BifrostSpace.s4),
-      child: IconBesideText(
-        text: AppLocalizations.of(context).searchPartial,
-        icon: Icons.info_outline,
-        colour: muted,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted),
-        iconSize: BifrostSpace.s16,
-      ),
+    return IconBesideText(
+      text: AppLocalizations.of(context).searchPartial,
+      icon: Icons.info_outline,
+      colour: muted,
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted),
+      iconSize: BifrostSpace.s16,
     );
   }
 }

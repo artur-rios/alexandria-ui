@@ -658,6 +658,56 @@ void main() {
       });
     }
 
+    testWidgets('GivenAPartialAnswerAndNoMatch_WhenDrawn'
+        '_ThenTheNoteFollowsItsSentenceCentredUnderIt', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await searchAcross(
+        tester,
+        listings: {
+          ...aLibrary(),
+          FileType.document: const gateway.CatalogListing.failed(
+            failure: Failure.disk(family: CoreStatusFamily.file, code: 6),
+          ),
+        },
+        term: 'reggae',
+      );
+      final l10n = localizations(tester);
+
+      final sentence = inResults(find.text(l10n.searchNoResults('reggae')));
+      final note = inResults(
+        find.widgetWithText(IconBesideText, l10n.searchPartial),
+      );
+      // In the empty state's own scroll, under the view rather than as
+      // its action.
+      expect(
+        find.ancestor(of: note, matching: find.byType(ShellStateScroll)),
+        findsOneWidget,
+      );
+      expect(
+        find.ancestor(of: note, matching: find.byType(ShellEmptyView)),
+        findsNothing,
+      );
+      expect(
+        tester.getTopLeft(note).dy,
+        greaterThan(tester.getBottomLeft(sentence).dy),
+      );
+      expect(
+        tester.getCenter(note).dx,
+        moreOrLessEquals(tester.getCenter(sentence).dx, epsilon: 1),
+      );
+
+      final order = tester.semantics.simulatedAccessibilityTraversal().toList();
+      final said = order.indexWhere(
+        (node) => node.label == l10n.searchNoResults('reggae'),
+      );
+      final noted = order.indexWhere(
+        (node) => node.label == l10n.searchPartial,
+      );
+      expect([said, noted], everyElement(isNonNegative));
+      expect(said, lessThan(noted));
+      semantics.dispose();
+    });
+
     for (final scale in [1.0, 1.5, 2.0]) {
       testWidgets(
         'GivenResultsOfMixedLengths_WhenListed_ThenEveryRowHasOneHeight'
