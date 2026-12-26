@@ -862,6 +862,9 @@ void main() {
       );
     });
 
+    // Five banners: the four questions the editor asks (nothing to save,
+    // leaving unsaved, changed on disk, record gone) and the failure it
+    // says when a write is refused.
     for (final (name, ask, message, icon, iconColour, error) in [
       (
         'NothingToSave',
@@ -915,7 +918,7 @@ void main() {
         true,
       ),
     ]) {
-      testWidgets('GivenEachOfTheFourBanners${name}_WhenDrawn'
+      testWidgets('GivenEachOfTheFiveBanners${name}_WhenDrawn'
           '_ThenItCarriesAnIconBesideItsWords', (tester) async {
         await ask(tester);
 
@@ -995,9 +998,10 @@ void main() {
       final route = ModalRoute.of(
         tester.element(find.byType(TextEditorScreen)),
       )!;
+      // What holds it is the route: its barrier is not dismissible
+      // (`barrierDismissible == false`). The full-screen page covers the
+      // barrier, so the tap lands on the page, and nothing leaves.
       expect(route.barrierDismissible, isFalse);
-      // The barrier is under the full-screen page: a tap on its place lands
-      // on the page, and nothing leaves.
       await tester.tapAt(const Offset(1, 999));
       await tester.pumpAndSettle();
       expect(find.byType(TextEditorScreen), findsOneWidget);

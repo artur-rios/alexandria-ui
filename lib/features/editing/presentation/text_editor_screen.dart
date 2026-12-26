@@ -405,11 +405,11 @@ class _Banner extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colours = BifrostColors.of(context);
-    final onErrorContainer = kind != _BannerKind.information;
-    final background = onErrorContainer
+    final isOnTheErrorContainer = kind != _BannerKind.information;
+    final background = isOnTheErrorContainer
         ? theme.colorScheme.errorContainer
         : theme.colorScheme.secondaryContainer;
-    final foreground = onErrorContainer
+    final foreground = isOnTheErrorContainer
         ? theme.colorScheme.onErrorContainer
         : theme.colorScheme.onSecondaryContainer;
     final (icon, colour) = switch (kind) {
