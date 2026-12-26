@@ -177,6 +177,9 @@ flutter:
   uses-material-design: true
   generate: true
 
+  assets:
+    - assets/brand/mark.png
+
 # IR-16: the MSIX package. Produced unsigned — code signing needs a certificate
 # the project does not hold, deferred in Operations & Infrastructure §7.2.
 msix_config:
@@ -191,7 +194,7 @@ msix_config:
   # from this one square master by the packager. Named explicitly rather
   # than left out: with no logo the packager falls back to Flutter's own
   # icon, which is how a released MSIX ended up badged with somebody else's
-  # logo. Drawn by tools/make-icons.py, along with the .ico and the Linux
-  # PNG — one drawing, three exports.
+  # logo. Copied from Bifrost's rendered logo set (logos/alexandria/dist),
+  # along with the .ico and the Linux PNG — one drawing, three exports.
   logo_path: packaging/windows/app_icon.png
   install_certificate: false
