@@ -9,13 +9,13 @@ import '../../shell/presentation/async_state_view.dart';
 import '../../shell/presentation/icon_beside_text.dart';
 import '../../shell/presentation/section_heading.dart';
 import '../../shell/presentation/shell_empty_view.dart';
+import '../../shell/presentation/two_line_row.dart';
 import '../application/search_controller.dart';
 import '../domain/catalog_file.dart';
 import '../domain/catalog_search.dart';
 import '../domain/file_details.dart';
 import '../domain/file_type.dart';
 import 'file_details_view.dart';
-import 'file_tiles.dart';
 import 'music_display_name.dart';
 
 /// The catalog-wide search field (UC-11 main flow step 1).
@@ -178,9 +178,8 @@ class _Matches extends StatelessWidget {
 /// step 1): a result that cannot be opened from where it was found sends the
 /// owner off to look for it again.
 ///
-/// A file's row, as a library draws one: a name over a small line, each cut
-/// with an ellipsis, and every row of the results one height, a file row's
-/// in a library (`FileRow.heightIn`).
+/// A file's row, as a library draws one (`TwoLineRow`): a name over a small
+/// line, each cut with an ellipsis, and every row of the results one height.
 class _ResultRow extends ConsumerWidget {
   const _ResultRow({
     required this.details,
@@ -197,35 +196,15 @@ class _ResultRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-
     final file = details.file;
 
-    return ListTile(
+    return TwoLineRow(
       onTap: () => openFile(context, ref, file, shown: shown),
-      minTileHeight: FileRow.heightIn(context, detailed: false),
-      minVerticalPadding: BifrostSpace.s8,
       leading: const Icon(Icons.insert_drive_file_outlined),
-      // The path is drawn under the name in the title's place rather than as
-      // the tile's subtitle: a tile with a subtitle sizes itself by
-      // Material's two-line rules, and the results keep one height.
-      title: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // The term is marked in the name the row shows; marking a name the
-          // row does not show would point at nothing.
-          _Highlighted(text: displayName(file), term: term),
-          Text(
-            file.path,
-            style:
-                ListTileTheme.of(context).subtitleTextStyle ??
-                theme.textTheme.bodySmall,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
+      // The term is marked in the name the row shows; marking a name the row
+      // does not show would point at nothing.
+      name: _Highlighted(text: displayName(file), term: term),
+      line: file.path,
       // Says where a hit lives when it lives in a library. Without it the
       // row is a puzzle: a library's files are browsed in its folders, so the
       // library is where the owner goes to find this one again (FR-CT-16).

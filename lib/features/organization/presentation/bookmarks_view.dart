@@ -9,11 +9,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../catalog/presentation/file_tiles.dart';
 import '../../lifecycle/presentation/delete_record_button.dart';
 import '../../shell/presentation/async_state_view.dart';
 import '../../shell/presentation/icon_beside_text.dart';
 import '../../shell/presentation/shell_empty_view.dart';
+import '../../shell/presentation/two_line_row.dart';
 import '../domain/bookmark.dart';
 
 /// The bookmarks area of the shell (UC-28, FR-OG-08 … FR-OG-12).
@@ -35,7 +35,7 @@ class BookmarksView extends ConsumerWidget {
   /// its scrollbar showing, in all the room but this, and the list always
   /// shows a row under it.
   static double _listFloor(BuildContext context) =>
-      FileRow.heightIn(context, detailed: false);
+      TwoLineRow.heightIn(context);
 
   /// The widest the collection filter is drawn: a choice of a name, not a
   /// field to type in.
@@ -214,9 +214,9 @@ class _CollectionSelector extends ConsumerWidget {
 
 /// One bookmark, with what can be done to it.
 ///
-/// Drawn as a file's row is in a library, and as high: its title over its
-/// address in the small line, each cut with an ellipsis, so every row of the
-/// list is one height whatever the bookmark says (`FileRow.heightIn`).
+/// A two-line row (`TwoLineRow`), as a file's is in a library: its title
+/// over its address, each cut with an ellipsis, so every row of the list is
+/// one height whatever the bookmark says.
 class _BookmarkTile extends ConsumerWidget {
   const _BookmarkTile({required this.bookmark});
 
@@ -226,26 +226,10 @@ class _BookmarkTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
 
-    return ListTile(
-      minTileHeight: FileRow.heightIn(context, detailed: false),
-      minVerticalPadding: BifrostSpace.s8,
+    return TwoLineRow(
       leading: const Icon(Icons.bookmark_outline),
-      // The address is drawn under the title in the title's place rather
-      // than as the tile's subtitle: a tile with a subtitle sizes itself by
-      // Material's two-line rules, and the list keeps one height.
-      title: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(bookmark.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          Text(
-            bookmark.url,
-            style: ListTileTheme.of(context).subtitleTextStyle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
+      name: Text(bookmark.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      line: bookmark.url,
       // Step 6: opening it is the ordinary thing to do with a bookmark, so it
       // is the tile's own tap rather than an action beside it.
       onTap: () => unawaited(_open(context, ref, bookmark)),

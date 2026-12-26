@@ -1,10 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/l10n/generated/app_localizations.dart';
+import '../../shell/presentation/two_line_row.dart';
 import '../domain/catalog_file.dart';
 import '../domain/file_type.dart';
 import '../domain/view_layout.dart';
@@ -144,55 +143,23 @@ class FileRow extends ConsumerWidget {
   /// Whether the row shows the file's path beside its name.
   final bool detailed;
 
-  /// The height of a row of the list, at the text's own size.
-  ///
-  /// Measured under Bifrost's type, the tallest row is a track's: its name
-  /// on a title line (22 px) and its byline on a small one (20 px) between
-  /// `BifrostSpace.s8` above and below, 58 px; a row is never under
-  /// `BifrostSizes.row`.
-  static const double listHeight = BifrostSizes.row;
+  /// The height of a row of the list, at the text's own size: a two-line
+  /// row's (`TwoLineRow.height`), a track's name over its byline.
+  static const double listHeight = TwoLineRow.height;
 
   /// The height of a row of the detailed list, at the text's own size.
   ///
-  /// The path beside the name is a small line (20 px), within the name's
-  /// title line: the tallest row is the list's, a track's.
-  static const double detailedListHeight = BifrostSizes.row;
+  /// The path beside the name is a small line, within the name's title
+  /// line: the tallest row is the list's, a track's.
+  static const double detailedListHeight = TwoLineRow.height;
 
   /// The height every row of the list, or of the detailed list where
-  /// [detailed], is drawn at in [context]: [listHeight] or
-  /// [detailedListHeight], or the room a track's lines take where the text
-  /// is larger than that.
+  /// [detailed], is drawn at in [context]: a two-line row's, with the path
+  /// beside the name in the detailed list (`TwoLineRow.heightIn`).
   ///
   /// A folder's row among them is drawn at it too.
-  static double heightIn(BuildContext context, {required bool detailed}) {
-    final scaler = MediaQuery.textScalerOf(context);
-    final tile = ListTileTheme.of(context);
-    final text = Theme.of(context).textTheme;
-
-    // The height of a line of [style] at the text's size. Bifrost's styles
-    // carry their size and their line height; nothing is guessed for a
-    // style that would not.
-    double line(TextStyle? style) {
-      assert(
-        style?.fontSize != null && style?.height != null,
-        'A row is measured from the theme\'s text styles, which Bifrost '
-        'gives a size and a line height: $style',
-      );
-
-      return scaler.scale(style!.fontSize!) * style.height!;
-    }
-
-    final name = math.max(
-      line(tile.titleTextStyle),
-      detailed ? line(text.bodySmall) : 0,
-    );
-    final byline = line(tile.subtitleTextStyle);
-
-    return math.max(
-      detailed ? detailedListHeight : listHeight,
-      name + byline + 2 * BifrostSpace.s8,
-    );
-  }
+  static double heightIn(BuildContext context, {required bool detailed}) =>
+      TwoLineRow.heightIn(context, beside: detailed);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -203,19 +170,11 @@ class FileRow extends ConsumerWidget {
       final String byline when file.type == FileType.audio => byline,
       _ => null,
     };
-    final name = Text(
-      displayName(file),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
-
-    return ListTile(
+    return TwoLineRow(
       // UC-13 main flow step 1: a row opens its file. The details are the
       // button at the end of the row, and are still where a file that cannot
       // be opened ends up (`openFile`).
       onTap: () => openFile(context, ref, file, shown: shown),
-      minTileHeight: heightIn(context, detailed: detailed),
-      minVerticalPadding: BifrostSpace.s8,
       leading: Icon(
         // Deliberately not one of the navigation panel's icons: a row and a
         // destination that draw the same glyph are two different things
@@ -236,44 +195,14 @@ class FileRow extends ConsumerWidget {
       // (UC-10 AF-01).
       //
       // A track is named by its tags, with who and from what beneath; the
-      // path beside it in the detailed layout still tells two apart. The
-      // byline is drawn in the title's place, under the name, rather than as
-      // the tile's subtitle: a tile with a subtitle sizes itself by Material's
-      // two-line rules, and a list keeps one height (see [heightIn]).
-      title: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (detailed)
-            Row(
-              children: [
-                Expanded(child: name),
-                const SizedBox(width: BifrostSpace.s16),
-                Expanded(
-                  child: Text(
-                    file.path,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.muted,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            )
-          else
-            name,
-          if (byline != null)
-            Text(
-              byline,
-              style:
-                  ListTileTheme.of(context).subtitleTextStyle ??
-                  theme.textTheme.bodyMedium?.copyWith(color: colors.muted),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-        ],
+      // path beside it in the detailed layout still tells two apart.
+      name: Text(
+        displayName(file),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
+      beside: detailed ? file.path : null,
+      line: byline,
       // A file the last refresh could not find is still an active record; it
       // is marked rather than hidden, and reviewing them is UC-37.
       trailing: Row(
