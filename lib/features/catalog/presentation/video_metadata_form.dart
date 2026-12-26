@@ -8,6 +8,7 @@ import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../application/video_metadata_editor.dart';
+import '../../shell/presentation/button_looks.dart';
 import '../../shell/presentation/form_dialog_content.dart';
 import '../../shell/presentation/icon_beside_text.dart';
 import '../domain/file_details.dart';
@@ -281,7 +282,10 @@ class _MarkingChangeWarning extends StatelessWidget {
                 onPressed: onCancel,
                 child: Text(l10n.videoMetadataMarkingCancel),
               ),
+              // Marking it a movie replaces the per-episode progress for
+              // good: the destructive look (Decision 19).
               FilledButton(
+                style: destructiveButtonStyle(context, ButtonKind.filled),
                 onPressed: onConfirm,
                 child: Text(l10n.videoMetadataMarkingConfirm),
               ),

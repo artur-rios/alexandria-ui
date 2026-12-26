@@ -67,15 +67,18 @@ final List<_Pair> _pairs = [
   (
     name: 'error on errorContainer',
     where:
-        "the editor's Discard on its leaving banner (the destructive look), "
-        "the icon of the editor's record-gone and disk-failure banners",
+        "the editor's Discard on its leaving banner and the fill of the video "
+        "form's Mark as a movie on its marking warning (the destructive "
+        "look), the icon of the editor's record-gone and disk-failure banners",
     foreground: (theme) => _bifrost(theme).error,
     background: (theme) => theme.colorScheme.errorContainer,
     minimum: _text,
   ),
   (
     name: 'warning on errorContainer',
-    where: "the icon of the editor's leaving and changed-on-disk banners",
+    where:
+        "the icon of the editor's leaving and changed-on-disk banners and of "
+        "the video form's marking warning",
     foreground: (theme) => _bifrost(theme).warning,
     background: (theme) => theme.colorScheme.errorContainer,
     minimum: _icon,
@@ -113,7 +116,8 @@ final List<_Pair> _pairs = [
     where:
         "the label of an answer on the editor's warning and failure banners: "
         'Cancel (leaving), Reload (changed on disk), Dismiss (record gone, '
-        'a write the disk refused)',
+        "a write the disk refused); the video form's decline on its marking "
+        'warning',
     foreground: (theme) => _bifrost(theme).accent,
     background: (theme) => theme.colorScheme.errorContainer,
     minimum: _text,

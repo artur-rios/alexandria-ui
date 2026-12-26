@@ -662,70 +662,94 @@ void main() {
 
     for (final mode in [ThemeMode.light, ThemeMode.dark]) {
       final name = mode == ThemeMode.light ? 'Light' : 'Dark';
-      testWidgets('GivenAChangeOfMarking_WhenTheWarningIsDrawn'
-          '_ThenItIsAnIconBesideItsWordsOnTheErrorContainer ($name)', (
-        tester,
-      ) async {
-        await openForm(
-          tester,
-          themeMode: mode,
-          details: aVideo(kind: MediaKind.series),
-          recordsEpisodes: true,
-        );
-        await tester.tap(find.text(messages(tester).videoMetadataMovie));
-        await tester.pumpAndSettle();
-        await save(tester);
+      testWidgets(
+        'GivenAChangeOfMarking_WhenTheWarningIsDrawn'
+        '_ThenItIsAnIconBesideItsWordsOnTheErrorContainerAndItsConfirmIsDestructive ($name)',
+        (tester) async {
+          await openForm(
+            tester,
+            themeMode: mode,
+            details: aVideo(kind: MediaKind.series),
+            recordsEpisodes: true,
+          );
+          await tester.tap(find.text(messages(tester).videoMetadataMovie));
+          await tester.pumpAndSettle();
+          await save(tester);
 
-        final line = find.widgetWithText(
-          IconBesideText,
-          messages(tester).videoMetadataMarkingWarning,
-        );
-        expect(line, findsOneWidget);
-        final theme = Theme.of(tester.element(line));
-        final icon = tester.widget<Icon>(
-          find.descendant(of: line, matching: find.byType(Icon)),
-        );
-        // A warning: its icon in the warning colour, its words in the
-        // container's own text colour (both pairs in contrast_test.dart).
-        expect(icon.icon, Icons.warning_amber);
-        expect(icon.color, BifrostColors.of(tester.element(line)).warning);
-        expect(icon.size, BifrostSpace.s20);
-        final words = tester.widget<RichText>(
-          find.descendant(of: line, matching: find.byType(RichText)).last,
-        );
-        expect(words.text.style?.color, theme.colorScheme.onErrorContainer);
-        final box = find.ancestor(
-          of: line,
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget is Container &&
-                (widget.decoration as BoxDecoration?)?.color ==
-                    theme.colorScheme.errorContainer,
-          ),
-        );
-        expect(box, findsOneWidget);
-        // Its two answers stay in the box, with their types, declining
-        // first and asking for the focus as before.
-        final decline = find.descendant(
-          of: box,
-          matching: find.widgetWithText(
-            TextButton,
-            messages(tester).videoMetadataMarkingCancel,
-          ),
-        );
-        expect(decline, findsOneWidget);
-        expect(tester.widget<TextButton>(decline).autofocus, isTrue);
-        expect(
-          find.descendant(
+          final line = find.widgetWithText(
+            IconBesideText,
+            messages(tester).videoMetadataMarkingWarning,
+          );
+          expect(line, findsOneWidget);
+          final theme = Theme.of(tester.element(line));
+          final icon = tester.widget<Icon>(
+            find.descendant(of: line, matching: find.byType(Icon)),
+          );
+          // A warning: its icon in the warning colour, its words in the
+          // container's own text colour (both pairs in contrast_test.dart).
+          expect(icon.icon, Icons.warning_amber);
+          expect(icon.color, BifrostColors.of(tester.element(line)).warning);
+          expect(icon.size, BifrostSpace.s20);
+          final words = tester.widget<RichText>(
+            find.descendant(of: line, matching: find.byType(RichText)).last,
+          );
+          expect(words.text.style?.color, theme.colorScheme.onErrorContainer);
+          final box = find.ancestor(
+            of: line,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Container &&
+                  (widget.decoration as BoxDecoration?)?.color ==
+                      theme.colorScheme.errorContainer,
+            ),
+          );
+          expect(box, findsOneWidget);
+          // Its two answers stay in the box, with their types, declining
+          // first and asking for the focus as before.
+          final decline = find.descendant(
+            of: box,
+            matching: find.widgetWithText(
+              TextButton,
+              messages(tester).videoMetadataMarkingCancel,
+            ),
+          );
+          expect(decline, findsOneWidget);
+          expect(tester.widget<TextButton>(decline).autofocus, isTrue);
+          // Marking it a movie replaces the per-episode progress for good: the
+          // destructive look (Decision 19), as every such confirming button.
+          final confirm = find.descendant(
             of: box,
             matching: find.widgetWithText(
               FilledButton,
               messages(tester).videoMetadataMarkingConfirm,
             ),
-          ),
-          findsOneWidget,
-        );
-      });
+          );
+          expect(confirm, findsOneWidget);
+          final colours = BifrostColors.of(tester.element(line));
+          expect(
+            tester
+                .widget<Material>(
+                  find
+                      .descendant(of: confirm, matching: find.byType(Material))
+                      .first,
+                )
+                .color,
+            colours.error,
+          );
+          expect(
+            tester
+                .widget<RichText>(
+                  find.descendant(of: confirm, matching: find.byType(RichText)),
+                )
+                .text
+                .style
+                ?.color,
+            colours.onError,
+          );
+          // Declining keeps the theme's text button.
+          expect(tester.widget<TextButton>(decline).style, isNull);
+        },
+      );
     }
   });
 

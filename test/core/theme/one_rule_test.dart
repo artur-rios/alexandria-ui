@@ -25,7 +25,8 @@ void main() {
   const styleFromAllowed = <String, String>{
     'lib/features/shell/presentation/button_looks.dart':
         "two looks: the destructive one of every caller (the editor's "
-        "Discard, the confirmation's confirm button, the purge on disk), "
+        "Discard, the confirmation's confirm button, the purge on disk, "
+        "the video form's Mark as a movie), "
         "and the outlined button on the viewers' and the video player's "
         "black surround (the failure views' Rescan, the video's Start "
         "over), in the surround's onSurround",
