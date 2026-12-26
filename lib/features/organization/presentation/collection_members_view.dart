@@ -8,6 +8,7 @@ import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/form_dialog_content.dart';
 import '../../shell/presentation/icon_beside_text.dart';
 import '../../shell/presentation/shell_empty_view.dart';
 import '../../shell/presentation/two_line_row.dart';
@@ -231,14 +232,21 @@ class _MemberTile extends ConsumerWidget {
   }
 }
 
-/// Choosing what to add (main flow step 3).
+/// Choosing what to add (main flow step 3): Bifrost's dialog, a form's width
+/// (Decision 20), its list scrolling inside it at [listHeight].
 class _AddItemsDialog extends ConsumerStatefulWidget {
   const _AddItemsDialog();
 
-  static Future<void> show(BuildContext context) => showDialog<void>(
-    context: context,
-    builder: (context) => const _AddItemsDialog(),
-  );
+  /// The height of the list of candidates, as before: the dialog lays its
+  /// content out with unbounded height, so the list brings its own.
+  static const double listHeight = 420;
+
+  // Left by the barrier, by Escape and by Cancel, as before.
+  static Future<void> show(BuildContext context) =>
+      showBifrostDialogRoute<void>(
+        context: context,
+        builder: (context) => const _AddItemsDialog(),
+      );
 
   @override
   ConsumerState<_AddItemsDialog> createState() => _AddItemsDialogState();
@@ -252,34 +260,43 @@ class _AddItemsDialogState extends ConsumerState<_AddItemsDialog> {
     final l10n = AppLocalizations.of(context);
     final candidates = ref.watch(collectionCandidatesControllerProvider);
 
-    return AlertDialog(
-      title: Text(l10n.collectionAddItems),
-      content: SizedBox(
-        width: 420,
-        height: 420,
-        child: AsyncStateView(
-          value: candidates,
-          onRetry: () => ref.invalidate(collectionCandidatesControllerProvider),
-          isEmpty: (candidates) => candidates.isEmpty,
-          // AF-01 seen from the other side: nothing of the matching kind
-          // exists to offer, which is a state and not a failure.
-          emptyBuilder: (context) =>
-              Center(child: Text(l10n.collectionNoCandidates)),
-          builder: (context, candidates) => ListView.builder(
-            itemCount: candidates.length,
-            itemBuilder: (context, index) {
-              final candidate = candidates[index];
+    return BifrostDialogLayout(
+      title: l10n.collectionAddItems,
+      content: FormDialogContent(
+        child: SizedBox(
+          height: _AddItemsDialog.listHeight,
+          child: AsyncStateView(
+            value: candidates,
+            onRetry: () =>
+                ref.invalidate(collectionCandidatesControllerProvider),
+            isEmpty: (candidates) => candidates.isEmpty,
+            // AF-01 seen from the other side: nothing of the matching kind
+            // exists to offer, which is a state and not a failure.
+            emptyBuilder: (context) => ShellStateScroll(
+              child: ShellEmptyView(message: l10n.collectionNoCandidates),
+            ),
+            builder: (context, candidates) => ListView.builder(
+              itemCount: candidates.length,
+              itemBuilder: (context, index) {
+                final candidate = candidates[index];
 
-              return CheckboxListTile(
-                value: _chosen.contains(candidate.uuid),
-                title: Text(candidate.name),
-                onChanged: (checked) => setState(
-                  () => checked ?? false
-                      ? _chosen.add(candidate.uuid)
-                      : _chosen.remove(candidate.uuid),
-                ),
-              );
-            },
+                // One line, cut with an ellipsis: every row of the list keeps
+                // one height, whatever its name.
+                return CheckboxListTile(
+                  value: _chosen.contains(candidate.uuid),
+                  title: Text(
+                    candidate.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onChanged: (checked) => setState(
+                    () => checked ?? false
+                        ? _chosen.add(candidate.uuid)
+                        : _chosen.remove(candidate.uuid),
+                  ),
+                );
+              },
+            ),
           ),
         ),
       ),

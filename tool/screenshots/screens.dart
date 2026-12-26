@@ -1337,6 +1337,16 @@ final List<Screen> screens = <Screen>[
     expects: [_video.name],
   ),
   Screen(
+    'collection-chooser',
+    open: (tester, mode) async {
+      final world = await _tool(tester, mode, _en.collectionsOpen);
+      await _tap(tester, find.text('Winter films').last);
+      await _tap(tester, find.text(_en.collectionAddItems).last);
+      return world;
+    },
+    expects: [_en.collectionAddChosen],
+  ),
+  Screen(
     'watchlists',
     open: (tester, mode) async {
       final world = await _tool(tester, mode, _en.watchlistsOpen);

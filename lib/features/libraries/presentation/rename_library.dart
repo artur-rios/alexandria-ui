@@ -1,3 +1,4 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,12 +11,13 @@ import 'library_name_dialog.dart';
 ///
 /// Available from every place that lists a library, and at any time — a run
 /// in progress included. The dialog stays open with the core's message when
-/// the core refuses, so the name typed is not lost.
+/// the core refuses, so the name typed is not lost. Left by the barrier, by
+/// Escape and by Cancel, as before.
 Future<String?> renameLibrary(
   BuildContext context,
   WidgetRef ref,
   Library library,
-) => showDialog<String>(
+) => showBifrostDialogRoute<String>(
   context: context,
   builder: (context) => LibraryNameDialog(
     title: AppLocalizations.of(context).libraryRename,
