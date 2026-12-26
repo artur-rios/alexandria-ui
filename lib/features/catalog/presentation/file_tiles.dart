@@ -168,17 +168,25 @@ class FileRow extends ConsumerWidget {
     final scaler = MediaQuery.textScalerOf(context);
     final tile = ListTileTheme.of(context);
     final text = Theme.of(context).textTheme;
-    double line(TextStyle? style) {
-      final size = style?.fontSize ?? 14;
 
-      return scaler.scale(size) * (style?.height ?? 1.43);
+    // The height of a line of [style] at the text's size. Bifrost's styles
+    // carry their size and their line height; nothing is guessed for a
+    // style that would not.
+    double line(TextStyle? style) {
+      assert(
+        style?.fontSize != null && style?.height != null,
+        'A row is measured from the theme\'s text styles, which Bifrost '
+        'gives a size and a line height: $style',
+      );
+
+      return scaler.scale(style!.fontSize!) * style.height!;
     }
 
     final name = math.max(
-      line(tile.titleTextStyle ?? text.bodyLarge),
+      line(tile.titleTextStyle),
       detailed ? line(text.bodySmall) : 0,
     );
-    final byline = line(tile.subtitleTextStyle ?? text.bodyMedium);
+    final byline = line(tile.subtitleTextStyle);
 
     return math.max(
       detailed ? detailedListHeight : listHeight,

@@ -67,10 +67,7 @@ class LibraryView extends ConsumerWidget {
               children: [
                 _Toolbar(
                   width: constraints.maxWidth,
-                  // The notices take at most a third of the room: with large
-                  // text in a short window they scroll rather than push the
-                  // listing out of the panel.
-                  noticesMax: constraints.maxHeight / 3,
+                  noticesMax: constraints.maxHeight * _Toolbar.noticesShare,
                 ),
                 Expanded(
                   child: _Contents(
@@ -293,6 +290,17 @@ class LibraryBreadcrumbs extends ConsumerWidget {
 /// The type filter, the order and the layout, with what each has to say.
 class _Toolbar extends ConsumerWidget {
   const _Toolbar({required this.width, required this.noticesMax});
+
+  /// The share of the room under the crumbs that the notices take before
+  /// they scroll.
+  ///
+  /// Large text in a short window (twice the size, at the minimum window,
+  /// with music and a scan in the footer) wraps the two notices onto lines
+  /// enough to push the listing out of the panel; a third leaves the toolbar
+  /// and at least one row of the listing the rest. Only the notices scroll:
+  /// a scroll view around the buttons would keep the arrow keys inside it,
+  /// away from the menus they open.
+  static const double noticesShare = 1 / 3;
 
   /// The width the files are drawn in, which is what a layout has to fit.
   final double width;

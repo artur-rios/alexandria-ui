@@ -63,20 +63,20 @@ class LibraryRunStatus extends ConsumerWidget {
     if (followed == null) return const SizedBox.shrink();
 
     final failed = followed.counts?.failed ?? 0;
-    final outcome = libraryRunOutcome(followed, l10n);
+    final outcome = _settled(followed, l10n);
 
     return _line(theme, [
       Expanded(
         // A run that did not finish, or left files out, is a failure said in
         // a line: its icon beside its words, so colour does not carry it
         // alone.
-        child: _isFailure(followed)
+        child: outcome.failed
             ? IconBesideText.error(
-                outcome,
+                outcome.sentence,
                 style: theme.textTheme.bodySmall,
                 iconSize: BifrostSpace.s16,
               )
-            : Text(outcome, style: theme.textTheme.bodySmall),
+            : Text(outcome.sentence, style: theme.textTheme.bodySmall),
       ),
       // Which files, not just how many: those files are on disk and in no
       // listing, and this is the one place they are named (core FR-FC-42).
@@ -156,40 +156,39 @@ Widget _line(ThemeData theme, List<Widget> children) => Padding(
   child: Row(children: children),
 );
 
-/// Whether [run] settled as a failure: it did not finish, or it could not
-/// read some of the files, as [libraryRunOutcome] says.
-bool _isFailure(IndexRun run) {
-  final counts = run.counts;
-
-  return switch (run.status) {
-    IndexRunStatus.failed => true,
-    IndexRunStatus.paused ||
-    IndexRunStatus.cancelled => (counts?.failed ?? 0) > 0,
-    _ => counts == null || counts.failed > 0,
-  };
-}
-
 /// What a settled library run did, in a sentence.
-String libraryRunOutcome(IndexRun run, AppLocalizations l10n) {
+String libraryRunOutcome(IndexRun run, AppLocalizations l10n) =>
+    _settled(run, l10n).sentence;
+
+/// What a settled library run did, in a sentence, and whether that sentence
+/// says it failed: it did not finish, or it could not read some files.
+///
+/// One case analysis for both, so that the words and the way they are drawn
+/// cannot disagree.
+({String sentence, bool failed}) _settled(IndexRun run, AppLocalizations l10n) {
   final counts = run.counts;
 
-  final summary = switch (run.status) {
-    IndexRunStatus.paused => l10n.libraryRunPaused,
-    IndexRunStatus.failed => l10n.libraryRunFailed,
+  final (summary, unfinished) = switch (run.status) {
+    IndexRunStatus.paused => (l10n.libraryRunPaused, false),
+    IndexRunStatus.failed => (l10n.libraryRunFailed, true),
     // The core keeps a cancelled run's tally (FR-FC-34); without this arm the
     // owner who just abandoned a scan is told it finished.
-    IndexRunStatus.cancelled => l10n.libraryRunCancelled,
-    _ when counts == null => l10n.libraryRunFailed,
-    _ => l10n.libraryRunComplete(
-      counts.scanned,
-      counts.indexed,
-      counts.skipped,
+    IndexRunStatus.cancelled => (l10n.libraryRunCancelled, false),
+    _ when counts == null => (l10n.libraryRunFailed, true),
+    _ => (
+      l10n.libraryRunComplete(counts.scanned, counts.indexed, counts.skipped),
+      false,
     ),
   };
 
-  if (counts == null || counts.failed == 0) return summary;
+  if (counts == null || counts.failed == 0) {
+    return (sentence: summary, failed: unfinished);
+  }
 
-  return '$summary ${l10n.libraryRunFailedCount(counts.failed)}';
+  return (
+    sentence: '$summary ${l10n.libraryRunFailedCount(counts.failed)}',
+    failed: true,
+  );
 }
 
 /// Asks before cancelling [runId], which cannot be resumed afterwards.
