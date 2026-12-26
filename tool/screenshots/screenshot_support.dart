@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:bifrost_ui/testing.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,24 +32,26 @@ Future<void>? _fontsLoading;
 const String _dejaVu = '/usr/share/fonts/truetype/dejavu';
 
 /// What a run's text and icons are drawn with, said at the end of the run so
-/// a capture is never read as drawn in a font the application ships.
+/// a capture is never read as drawn in a font the application does not ship.
 final List<String> fontsUsed = <String>[];
 
 /// Loads the fonts a capture is drawn with, so text is drawn with letters and
 /// icons with glyphs instead of the test engine's boxes:
 ///
 /// * the Material icons, from the application's `FontManifest.json`;
-/// * Roboto, from the Flutter SDK's cache, as `Roboto`: the family Material's
-///   typography names and the theme falls back to, since it names none;
-/// * DejaVu Sans Mono as `monospace`, the family the text editor names;
-/// * DejaVu Sans as `DejaVu Sans`, one of the fallbacks Material's Linux
-///   typography lists after Roboto (every screen is drawn as Linux): the test
-///   engine falls back to no font by itself, so a glyph Roboto lacks would
-///   otherwise be a box.
+/// * Bifrost's Geist and JetBrains Mono, from the same manifest
+///   (`loadBifrostFonts` registers every family there): the theme's text is
+///   Geist, with JetBrains Mono as its one fallback;
+/// * DejaVu Sans Mono as `monospace`, the family the text editor still names
+///   until it takes `BifrostTextStyles.mono`.
 ///
-/// Fails unless the icons and Roboto are found; the DejaVu faces are
-/// optional, and their absence is said in [fontsUsed]. Call it once, before
-/// the first frame; calling it again does nothing more.
+/// Nothing else: the test engine falls back to no font by itself, so a glyph
+/// neither Geist nor JetBrains Mono has is drawn as a box, where a desktop
+/// would draw it in a font of the system's.
+///
+/// Fails unless the icons are found; the DejaVu faces are optional, and their
+/// absence is said in [fontsUsed]. Call it once, before the first frame;
+/// calling it again does nothing more.
 ///
 /// The one place the fonts are chosen.
 Future<void> loadScreenshotFonts() => _fontsLoading ??= _loadFonts();
@@ -74,73 +77,29 @@ Future<void> _loadFonts() async {
   await iconLoader.load();
   fontsUsed.add('icons: MaterialIcons (the application bundle)');
 
-  final roboto = _robotoFiles();
-  await _register('Roboto', roboto);
+  await loadBifrostFonts();
   fontsUsed.add(
-    'text: Roboto, ${roboto.length} faces from ${roboto.first.parent.path}',
+    'text: Geist and JetBrains Mono (bifrost_ui, the application bundle)',
   );
 
-  for (final (family, faces) in const [
-    ('monospace', ['DejaVuSansMono.ttf', 'DejaVuSansMono-Bold.ttf']),
-    ('DejaVu Sans', ['DejaVuSans.ttf', 'DejaVuSans-Bold.ttf']),
-  ]) {
-    final files = [
-      for (final face in faces) File('$_dejaVu/$face'),
-    ].where((file) => file.existsSync()).toList();
-    if (files.isEmpty) {
-      fontsUsed.add('$family: none (no DejaVu under $_dejaVu)');
-      continue;
-    }
-    await _register(family, files);
-    fontsUsed.add('$family: ${files.map((file) => file.path).join(', ')}');
+  final mono = [
+    for (final face in ['DejaVuSansMono.ttf', 'DejaVuSansMono-Bold.ttf'])
+      File('$_dejaVu/$face'),
+  ].where((file) => file.existsSync()).toList();
+  if (mono.isEmpty) {
+    fontsUsed.add('monospace: none (no DejaVu under $_dejaVu)');
+    return;
   }
-}
-
-/// Registers [files] as the faces of [family].
-Future<void> _register(String family, List<File> files) async {
-  final loader = FontLoader(family);
-  for (final file in files) {
+  final loader = FontLoader('monospace');
+  for (final file in mono) {
     loader.addFont(_bytesOf(file));
   }
   await loader.load();
+  fontsUsed.add('monospace: ${mono.map((file) => file.path).join(', ')}');
 }
 
 Future<ByteData> _bytesOf(File file) async =>
     ByteData.sublistView(await file.readAsBytes());
-
-/// Roboto's upright and italic faces in every weight, from the Material
-/// fonts the Flutter SDK keeps in its cache.
-List<File> _robotoFiles() {
-  final roots = <String>{
-    // The tester runs from <sdk>/bin/cache/artifacts/engine/<host>/.
-    File(
-      Platform.resolvedExecutable,
-    ).parent.parent.parent.parent.parent.parent.path,
-    ?Platform.environment['FLUTTER_ROOT'],
-    '/home/dev/sdk/flutter',
-  };
-  for (final root in roots) {
-    final directory = Directory('$root/bin/cache/artifacts/material_fonts');
-    if (!directory.existsSync()) continue;
-    final faces =
-        directory
-            .listSync()
-            .whereType<File>()
-            .where(
-              (file) => RegExp(
-                r'/Roboto-[A-Za-z]+\.ttf$',
-              ).hasMatch(file.path.replaceAll(r'\', '/')),
-            )
-            .toList()
-          ..sort((a, b) => a.path.compareTo(b.path));
-    if (faces.isNotEmpty) return faces;
-  }
-  throw StateError(
-    'Roboto was not found in the Flutter SDK cache under any of '
-    '${roots.join(', ')} (bin/cache/artifacts/material_fonts/): '
-    'run `flutter precache` once.',
-  );
-}
 
 // --- Captures ---------------------------------------------------------------
 

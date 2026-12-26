@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 /// The colors the players are drawn on (UC-19, FR-UX-07).
 ///
 /// A theme extension rather than literals in the player, because BR-18 puts
-/// every color in `lib/core/theme/` and this one genuinely is not in the
-/// Material scheme: a video is letterboxed against black in both brightnesses,
-/// since anything lighter is what the eye reads as part of the picture.
+/// every color in `lib/core/theme/` and this one genuinely is not among
+/// Bifrost's colours: a video is letterboxed against black in both
+/// brightnesses, since anything lighter is what the eye reads as part of the
+/// picture. `AppTheme` adds it beside Bifrost's own extension, and these are
+/// the only colour literals the application declares.
 ///
 /// The same in light and dark on purpose. That is the point — the surround of
 /// a moving image is not a surface the theme tints.

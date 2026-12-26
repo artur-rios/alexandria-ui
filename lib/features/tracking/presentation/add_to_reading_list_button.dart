@@ -61,7 +61,8 @@ class AddToReadingListButton extends ConsumerWidget {
           children: [
             const Icon(Icons.library_add_outlined),
             const SizedBox(width: AppSpacing.sm),
-            Text(l10n.readingListAddTo),
+            // Wraps rather than overflowing a narrow dialog.
+            Flexible(child: Text(l10n.readingListAddTo)),
           ],
         ),
       ),

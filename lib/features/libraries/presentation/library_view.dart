@@ -302,50 +302,63 @@ class _Toolbar extends ConsumerWidget {
         children: [
           Row(
             children: [
-              MenuAnchor(
-                builder: (context, menu, child) => TextButton.icon(
-                  onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-                  icon: Icon(
-                    preferences.isFiltered
-                        ? Icons.filter_alt
-                        : Icons.filter_alt_outlined,
-                  ),
-                  label: Text(
-                    preferences.type?.label(l10n) ?? l10n.libraryTypeAll,
-                  ),
+              // The filter and the order wrap under each other where the
+              // window leaves them no room beside the layout, rather than
+              // overflowing it.
+              Expanded(
+                child: Wrap(
+                  children: [
+                    MenuAnchor(
+                      builder: (context, menu, child) => TextButton.icon(
+                        onPressed: () =>
+                            menu.isOpen ? menu.close() : menu.open(),
+                        icon: Icon(
+                          preferences.isFiltered
+                              ? Icons.filter_alt
+                              : Icons.filter_alt_outlined,
+                        ),
+                        label: Text(
+                          preferences.type?.label(l10n) ?? l10n.libraryTypeAll,
+                        ),
+                      ),
+                      menuChildren: [
+                        for (final type in <FileType?>[
+                          null,
+                          ...FileType.values,
+                        ])
+                          _RadioEntry(
+                            selected: preferences.type == type,
+                            onPressed: () => controller.filterTo(type),
+                            label: type?.label(l10n) ?? l10n.libraryTypeAll,
+                          ),
+                      ],
+                    ),
+                    MenuAnchor(
+                      builder: (context, menu, child) => TextButton.icon(
+                        onPressed: () =>
+                            menu.isOpen ? menu.close() : menu.open(),
+                        icon: const Icon(Icons.sort),
+                        label: Text(l10n.sortLabel),
+                      ),
+                      menuChildren: [
+                        for (final field in SortField.values)
+                          _RadioEntry(
+                            selected: preferences.sortField == field,
+                            onPressed: () => controller.sortBy(field),
+                            label: field.label(l10n),
+                          ),
+                        const Divider(),
+                        for (final direction in SortDirection.values)
+                          _RadioEntry(
+                            selected: preferences.direction == direction,
+                            onPressed: () => controller.orderIn(direction),
+                            label: direction.label(l10n),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
-                menuChildren: [
-                  for (final type in <FileType?>[null, ...FileType.values])
-                    _RadioEntry(
-                      selected: preferences.type == type,
-                      onPressed: () => controller.filterTo(type),
-                      label: type?.label(l10n) ?? l10n.libraryTypeAll,
-                    ),
-                ],
               ),
-              MenuAnchor(
-                builder: (context, menu, child) => TextButton.icon(
-                  onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-                  icon: const Icon(Icons.sort),
-                  label: Text(l10n.sortLabel),
-                ),
-                menuChildren: [
-                  for (final field in SortField.values)
-                    _RadioEntry(
-                      selected: preferences.sortField == field,
-                      onPressed: () => controller.sortBy(field),
-                      label: field.label(l10n),
-                    ),
-                  const Divider(),
-                  for (final direction in SortDirection.values)
-                    _RadioEntry(
-                      selected: preferences.direction == direction,
-                      onPressed: () => controller.orderIn(direction),
-                      label: direction.label(l10n),
-                    ),
-                ],
-              ),
-              const Spacer(),
               // Named as a group, because the three segments carry only
               // icons: each has a tooltip a pointer can reach, but a screen
               // reader arriving at the control itself was told nothing about

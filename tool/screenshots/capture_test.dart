@@ -31,9 +31,10 @@
 //   state is an EPUB chapter, drawn by the HTML renderer.
 // - Real video frames: the video surface is an empty box over the black
 //   surround, and the engine is the suite's fake player.
-// - Real fonts of the application: text is Roboto from the Flutter SDK (the
-//   family the theme falls back to), the editor's monospace is DejaVu Sans
-//   Mono from the image, icons are the Material icons (see
+// - Fonts the application does not bundle: text is Bifrost's Geist (with
+//   JetBrains Mono as its fallback), as the application ships it; the
+//   editor's `monospace` is DejaVu Sans Mono from the image until it takes
+//   Bifrost's mono; a glyph none of them has is a box (see
 //   `loadScreenshotFonts`).
 //
 // The harness lives outside `test/` on purpose: `ci/unit-suite.sh` reads

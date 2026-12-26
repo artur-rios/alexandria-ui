@@ -59,7 +59,8 @@ class AddToWatchlistButton extends ConsumerWidget {
           children: [
             const Icon(Icons.playlist_add),
             const SizedBox(width: 8),
-            Text(l10n.watchlistAddTo),
+            // Wraps rather than overflowing a narrow dialog.
+            Flexible(child: Text(l10n.watchlistAddTo)),
           ],
         ),
       ),

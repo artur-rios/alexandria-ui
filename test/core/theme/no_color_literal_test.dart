@@ -9,8 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 /// source rather than the widget tree deliberately: a literal that is only
 /// reached in the dark theme's error state would never be caught by rendering.
 ///
-/// `lib/core/theme/` is the one place allowed to name a color — that is what
-/// makes it the single source.
+/// `lib/core/theme/` is the one place allowed to name a color: the theme's
+/// colours are Bifrost's, and what is left there is the application's own
+/// artwork, the players' black surround (`PlaybackColors`).
 void main() {
   /// `Color(0x…)`, `Colors.red`, `Color.fromARGB(…)`, `Color.fromRGBO(…)`.
   final colorLiteral = RegExp(
@@ -61,22 +62,27 @@ void main() {
     );
   });
 
-  test('GivenTheThemeFolder_WhenItIsScanned_ThenItIsWhereTheSeedLives', () {
-    // The complement of the rule above: if nothing in lib/core/theme/ names a
-    // color, the exemption has quietly stopped covering anything and the first
-    // test above would pass for the wrong reason.
-    final themeSources = Directory(
-      'lib/core/theme',
-    ).listSync().whereType<File>().where((file) => file.path.endsWith('.dart'));
+  test(
+    'GivenTheThemeFolder_WhenItIsScanned_ThenItIsWhereTheAppsOwnColoursLive',
+    () {
+      // The complement of the rule above: if nothing in lib/core/theme/ names
+      // a color, the exemption has quietly stopped covering anything and the
+      // first test above would pass for the wrong reason.
+      final themeSources = Directory('lib/core/theme')
+          .listSync()
+          .whereType<File>()
+          .where((file) => file.path.endsWith('.dart'));
 
-    expect(
-      themeSources.any(
-        (file) => colorLiteral.hasMatch(file.readAsStringSync()),
-      ),
-      isTrue,
-      reason:
-          'lib/core/theme/ declares no color at all, so the scan above is '
-          'exempting an empty set',
-    );
-  });
+      expect(
+        themeSources.any(
+          (file) => colorLiteral.hasMatch(file.readAsStringSync()),
+        ),
+        isTrue,
+        reason:
+            "lib/core/theme/ declares no color at all: the application's own "
+            "colours (PlaybackColors' surround) have moved out of it, so the "
+            'scan above is exempting an empty set',
+      );
+    },
+  );
 }

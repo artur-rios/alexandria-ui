@@ -38,6 +38,9 @@ class _ManageLibrariesDialog extends StatelessWidget {
     return Dialog(
       // The snackbars below are drawn to the dialog's rounded edge.
       clipBehavior: Clip.antiAlias,
+      // Wider than the theme's dialogs, which are at most a form's width: a
+      // row here holds a name, a path, a run's status and four actions.
+      constraints: const BoxConstraints(maxWidth: 760, maxHeight: 720),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760, maxHeight: 720),
         // A messenger and a scaffold of its own, so what an add, a scan, a
