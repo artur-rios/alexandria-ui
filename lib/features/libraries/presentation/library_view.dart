@@ -150,13 +150,13 @@ class LibraryHeader extends ConsumerWidget {
   /// The toggle shows what the core holds, so a refusal leaves it as it was;
   /// the toast is what tells the owner the press was not ignored.
   Future<void> _change(BuildContext context, Future<Failure?> change) async {
-    // The root navigator's context, taken before the wait: it outlives this
-    // header, which a rename or a removal may have rebuilt or taken away by
-    // the time the answer arrives, and it reaches the shell's messenger.
+    // The root navigator's context, taken before the wait: it reaches the
+    // shell's messenger. A refusal that arrives once this header has gone
+    // is not said: nobody is waiting for it.
     final host = Navigator.of(context, rootNavigator: true).context;
     final message = AppLocalizations.of(context).libraryChangeNotSaved;
     final failure = await change;
-    if (failure == null || !host.mounted) return;
+    if (failure == null || !context.mounted || !host.mounted) return;
 
     BifrostToast.show(host, message);
   }

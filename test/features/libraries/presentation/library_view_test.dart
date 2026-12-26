@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:alexandria_ui/core/bindings/alexandria_bindings.dart';
@@ -17,6 +18,7 @@ import 'package:alexandria_ui/features/catalog/presentation/file_details_view.da
 import 'package:alexandria_ui/features/catalog/presentation/file_tiles.dart';
 import 'package:alexandria_ui/features/indexing/domain/index_gateway.dart';
 import 'package:alexandria_ui/features/indexing/domain/index_run.dart';
+import 'package:alexandria_ui/features/indexing/domain/run_priority.dart';
 import 'package:alexandria_ui/features/libraries/application/library_view_preferences.dart';
 import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/libraries/domain/library_gateway.dart';
@@ -715,6 +717,84 @@ void main() {
       expect(find.text(l10n.libraryChangeNotSaved), findsOneWidget);
       expect(inHeader(find.byTooltip(l10n.libraryFavoriteAdd)), findsOneWidget);
     });
+
+    testWidgets(
+      'GivenTheHeaderStillShows_WhenTheCoreRefusesAToggleLate_ThenItSaysSo',
+      (tester) async {
+        final gateway = _HeldLibraryGateway(libraries: const [course, films]);
+        await open(tester, gateway: gateway);
+        final l10n = messages(tester);
+
+        await tester.tap(inHeader(find.byTooltip(l10n.libraryFavoriteAdd)));
+        await tester.pump();
+        gateway.answer.complete(_diskRefusal);
+        await tester.pumpAndSettle();
+
+        expect(find.text(l10n.libraryChangeNotSaved), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'GivenTheHeaderHasGone_WhenTheCoreRefusesAToggleLate_ThenNothingIsSaid',
+      (tester) async {
+        final gateway = _HeldLibraryGateway(libraries: const [course, films]);
+        await open(tester, gateway: gateway);
+        final l10n = messages(tester);
+
+        await tester.tap(inHeader(find.byTooltip(l10n.libraryFavoriteAdd)));
+        await tester.pump();
+        await tester.goTo(const HomeDestination());
+        expect(find.byType(LibraryHeader), findsNothing);
+        gateway.answer.complete(_diskRefusal);
+        await tester.pumpAndSettle();
+
+        expect(find.text(l10n.libraryChangeNotSaved), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'GivenTheHeaderStillShows_WhenTheCoreRefusesAScanLate_ThenItSaysSo',
+      (tester) async {
+        final index = _HeldIndexGateway();
+        await open(
+          tester,
+          extraOverrides: [indexGatewayProvider.overrideWithValue(index)],
+        );
+        final l10n = messages(tester);
+        await tester.tap(inHeader(find.byTooltip(l10n.libraryActions)));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text(l10n.libraryScan));
+        await tester.pump();
+        index.answer.complete(_scanConflict);
+        await tester.pumpAndSettle();
+
+        expect(find.text(l10n.libraryScanConflict), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'GivenTheHeaderHasGone_WhenTheCoreRefusesAScanLate_ThenNothingIsSaid',
+      (tester) async {
+        final index = _HeldIndexGateway();
+        await open(
+          tester,
+          extraOverrides: [indexGatewayProvider.overrideWithValue(index)],
+        );
+        final l10n = messages(tester);
+        await tester.tap(inHeader(find.byTooltip(l10n.libraryActions)));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text(l10n.libraryScan));
+        await tester.pump();
+        await tester.goTo(const HomeDestination());
+        expect(find.byType(LibraryHeader), findsNothing);
+        index.answer.complete(_scanConflict);
+        await tester.pumpAndSettle();
+
+        expect(find.text(l10n.libraryScanConflict), findsNothing);
+      },
+    );
 
     testWidgets('GivenTheMenu_WhenOpened_ThenRenameScanMoveAndRemoveAreThere', (
       tester,
@@ -1524,6 +1604,52 @@ void main() {
       );
     }
   });
+}
+
+/// A refusal the core gives when the disk will not take a write.
+const _diskRefusal = LibraryWrite.failed(
+  failure: Failure.disk(family: CoreStatusFamily.library, code: 6),
+);
+
+/// The core's answer to a scan of a library whose run is not finished.
+const _scanConflict = IndexStartOutcome.failed(
+  failure: Failure.conflict(
+    family: CoreStatusFamily.indexing,
+    code: INDEX_ERR_CONFLICT,
+  ),
+);
+
+/// A [FakeLibraryGateway] whose favourite change waits for [answer], so a
+/// test can take the asker away before the core answers.
+class _HeldLibraryGateway extends FakeLibraryGateway {
+  _HeldLibraryGateway({super.libraries});
+
+  /// What the held favourite change answers, once completed.
+  final answer = Completer<LibraryWrite>();
+
+  @override
+  Future<LibraryWrite> setFavorite({
+    required String uuid,
+    required bool favorite,
+  }) {
+    favoriteCalls.add((uuid: uuid, favorite: favorite));
+    return answer.future;
+  }
+}
+
+/// A [FakeIndexGateway] whose library scan waits for [answer].
+class _HeldIndexGateway extends FakeIndexGateway {
+  /// What the held scan answers, once completed.
+  final answer = Completer<IndexStartOutcome>();
+
+  @override
+  Future<IndexStartOutcome> startLibraryIndex({
+    required String uuid,
+    RunPriority? priority,
+  }) {
+    libraryStarts.add((uuid: uuid, priority: priority));
+    return answer.future;
+  }
 }
 
 /// Presses Tab until [target] holds the primary focus.

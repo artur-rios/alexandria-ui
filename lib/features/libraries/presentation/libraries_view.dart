@@ -333,7 +333,7 @@ Future<void> addLibrary(BuildContext context, WidgetRef ref) async {
   final failure = await ref
       .read(librariesControllerProvider.notifier)
       .register(name: name, rootPath: path);
-  if (failure == null || !host.mounted) return;
+  if (failure == null || !context.mounted || !host.mounted) return;
 
   _say(
     host,
@@ -355,7 +355,7 @@ Future<void> scanLibrary(
   final failure = await ref
       .read(indexRunsControllerProvider.notifier)
       .startLibraryIndex(library.uuid);
-  if (failure == null || !host.mounted) return;
+  if (failure == null || !context.mounted || !host.mounted) return;
 
   _say(
     host,
@@ -383,7 +383,7 @@ Future<void> moveLibrary(
   final failure = await ref
       .read(librariesControllerProvider.notifier)
       .move(uuid: library.uuid, rootPath: to);
-  if (failure == null || !host.mounted) return;
+  if (failure == null || !context.mounted || !host.mounted) return;
 
   // A conflict is a folder overlapping another library, or a library whose
   // run is not finished: the core refuses to move a folder it is walking.
@@ -430,7 +430,7 @@ Future<void> removeLibrary(
   final failure = await ref
       .read(librariesControllerProvider.notifier)
       .remove(library.uuid);
-  if (failure == null || !host.mounted) return;
+  if (failure == null || !context.mounted || !host.mounted) return;
 
   // The one conflict a removal answers: a scan of the library is running.
   _say(
@@ -444,9 +444,9 @@ Future<void> removeLibrary(
 /// Where what an action answers is said, taken from [context] before the
 /// action waits: the nearest scaffold's context, which is under the nearest
 /// messenger (inside Manage libraries, the dialog's own; from a library's
-/// header or the menus, the shell's) and outlives the row, the header or the
-/// menu that asked, which the answer may have rebuilt or taken away. The
-/// root navigator's where no scaffold is above [context].
+/// header or the menus, the shell's). The root navigator's where no scaffold
+/// is above [context]. It says where, not whether: an answer that arrives
+/// once the row, the header or the menu that asked has gone is not said.
 BuildContext _reportHost(BuildContext context) =>
     Scaffold.maybeOf(context)?.context ??
     Navigator.of(context, rootNavigator: true).context;
