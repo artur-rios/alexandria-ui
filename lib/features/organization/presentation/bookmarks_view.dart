@@ -11,6 +11,7 @@ import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../../lifecycle/presentation/delete_record_button.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/folding_head.dart';
 import '../../shell/presentation/icon_beside_text.dart';
 import '../../shell/presentation/shell_empty_view.dart';
 import '../../shell/presentation/two_line_row.dart';
@@ -93,7 +94,7 @@ class BookmarksView extends ConsumerWidget {
             constraints: BoxConstraints(
               maxHeight: math.max(0, room.maxHeight - _listFloor(context)),
             ),
-            child: _Head(child: head),
+            child: FoldingHead(child: head),
           ),
           Expanded(
             child: AsyncStateView(
@@ -118,47 +119,6 @@ class BookmarksView extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// The part of the page above the list, scrolling where it is taller than
-/// its room.
-///
-/// Its scrollbar always shows while it does, so a form cut off at the fold
-/// says so; with nothing to scroll there is no bar.
-class _Head extends StatefulWidget {
-  const _Head({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_Head> createState() => _HeadState();
-}
-
-class _HeadState extends State<_Head> {
-  final _scroll = ScrollController();
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scrollbar(
-    controller: _scroll,
-    thumbVisibility: true,
-    child: ScrollConfiguration(
-      // This bar is the head's only one: on the desktop the platform's
-      // scroll behaviour would add a second.
-      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-      // Never the page's primary scroll: the list under it is.
-      child: SingleChildScrollView(
-        controller: _scroll,
-        primary: false,
-        child: widget.child,
-      ),
-    ),
-  );
 }
 
 /// Which bookmark collection something belongs to, or none (UC-28).

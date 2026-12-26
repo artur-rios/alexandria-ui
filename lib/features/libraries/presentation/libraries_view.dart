@@ -12,6 +12,7 @@ import '../../../core/l10n/generated/app_localizations.dart';
 import '../../indexing/domain/index_run.dart';
 import '../../shell/domain/shell_destination.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/folding_head.dart';
 import '../../shell/presentation/confirmation_dialog.dart';
 import '../../shell/presentation/shell_empty_view.dart';
 import '../../shell/presentation/two_line_row.dart';
@@ -156,7 +157,7 @@ class LibrariesView extends ConsumerWidget {
             constraints: BoxConstraints(
               maxHeight: math.max(0, room.maxHeight - BifrostSizes.row),
             ),
-            child: _Head(child: head),
+            child: FoldingHead(child: head),
           ),
           Expanded(
             child: AsyncStateView(
@@ -190,47 +191,6 @@ class LibrariesView extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// The part of Manage libraries above the list, scrolling where it is taller
-/// than its room.
-///
-/// Its scrollbar always shows while it does, so an action cut off at the fold
-/// says so; with nothing to scroll there is no bar.
-class _Head extends StatefulWidget {
-  const _Head({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_Head> createState() => _HeadState();
-}
-
-class _HeadState extends State<_Head> {
-  final _scroll = ScrollController();
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scrollbar(
-    controller: _scroll,
-    thumbVisibility: true,
-    child: ScrollConfiguration(
-      // This bar is the head's only one: on the desktop the platform's
-      // scroll behaviour would add a second.
-      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-      // Never the dialog's primary scroll: the list under it is.
-      child: SingleChildScrollView(
-        controller: _scroll,
-        primary: false,
-        child: widget.child,
-      ),
-    ),
-  );
 }
 
 /// One library: a two-line row (`TwoLineRow`), its name over its folder with

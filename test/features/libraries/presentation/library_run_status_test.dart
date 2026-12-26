@@ -7,6 +7,7 @@ import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/libraries/presentation/libraries_view.dart';
 import 'package:alexandria_ui/features/libraries/presentation/library_run_status.dart';
 import 'package:alexandria_ui/features/shell/presentation/confirmation_dialog.dart';
+import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
 import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -93,6 +94,31 @@ void main() {
   /// Whether the focus is on the button [inside] is drawn in.
   bool focused(WidgetTester tester, Finder inside) =>
       Focus.of(tester.element(inside)).hasPrimaryFocus;
+
+  testWidgets('GivenARunThatHasNotYetListed_WhenItsLineIsDrawn'
+      '_ThenItIsTheSyncIconBesideItsSmallWordsAsEveryStateLineIs', (
+    tester,
+  ) async {
+    const starting = IndexRun(
+      runId: 'r-starting',
+      root: '/media/course',
+      status: IndexRunStatus.running,
+    );
+    await pumpLine(tester, run: starting, width: 900);
+
+    final line = find.widgetWithText(IconBesideText, l10n.libraryRunStarting);
+    expect(line, findsOneWidget);
+    final drawn = tester.widget<IconBesideText>(line);
+    final context = tester.element(find.byType(LibraryRunStatus));
+    expect(drawn.icon, Icons.sync);
+    expect(drawn.iconSize, BifrostSpace.s16);
+    expect(
+      drawn.colour,
+      IconTheme.of(context).color,
+      reason: "the colour the icon had: the theme's for an icon",
+    );
+    expect(drawn.style, Theme.of(context).textTheme.bodySmall);
+  });
 
   for (final width in [280.0, 900.0]) {
     final at = '${width.toInt()}';

@@ -49,12 +49,14 @@ class LibraryRunStatus extends ConsumerWidget {
       // active-runs listing, which carries its progress, takes over as soon
       // as it lists the run.
       return _line(theme, [
-        const Icon(Icons.sync, size: 18),
-        const SizedBox(width: BifrostSpace.s8),
         Expanded(
-          child: Text(
-            l10n.libraryRunStarting,
+          child: IconBesideText(
+            text: l10n.libraryRunStarting,
+            icon: Icons.sync,
+            // The colour the theme gives an icon, which it had on its own.
+            colour: IconTheme.of(context).color ?? theme.colorScheme.onSurface,
             style: theme.textTheme.bodySmall,
+            iconSize: BifrostSpace.s16,
           ),
         ),
       ]);
