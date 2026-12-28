@@ -236,7 +236,7 @@ its tests before its pull request is opened.
 
 Alexandria is drawn by [Bifrost](https://github.com/artur-rios/bifrost), the
 design system it shares with its sibling applications: the `bifrost_ui`
-package, pinned to a commit in `pubspec.yaml`. `AppTheme` is Bifrost's light
+package, pinned to a tag in `pubspec.yaml`. `AppTheme` is Bifrost's light
 and dark theme in Alexandria's accent, sized for a pointer rather than a finger;
 spacing, corner radii and sizes come from Bifrost's tokens (`BifrostSpace`,
 `BifrostRadius`, `BifrostSizes`), and monospace text is
