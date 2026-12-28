@@ -9,9 +9,8 @@
 /// each ([iconSources] says which file goes where; the application does not
 /// fetch them at build time). The table below was generated from that
 /// `dist/`, not from the copies, at the Bifrost commit [iconSetCommit] names,
-/// so the tests show each copy is still Bifrost's file. That commit is on an
-/// unmerged Bifrost branch (`feature/alexandria`) and must survive until it
-/// is merged.
+/// so the tests show each copy is still Bifrost's file. That commit is
+/// part of Bifrost 0.3.0, whose `dist/` is the same byte for byte.
 ///
 /// When Bifrost renders the set again: copy the files of its
 /// `logos/alexandria/dist/` here as [iconSources] maps them, then refresh the
