@@ -83,7 +83,7 @@ dependencies:
   # FR-ME-07). The maintained fork of `flutter_markdown`, which its own authors
   # discontinued and named this as the replacement for; the API is the same one
   # the preview was written against.
-  flutter_markdown_plus: ^1.0.12
+  flutter_markdown_plus: ^2.0.0
 
   # The playback engine and its render surface (Technology Stack Document §5).
   # libmpv-backed, chosen because subtitle-track and audio-track selection on
