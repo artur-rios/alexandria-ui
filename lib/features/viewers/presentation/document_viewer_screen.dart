@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,8 +8,9 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../catalog/domain/catalog_file.dart';
+import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/dialog_page.dart';
 import '../application/document_viewer_controller.dart';
 import '../domain/document_gateway.dart';
 import '../domain/file_viewer.dart';
@@ -59,20 +61,18 @@ class DocumentViewerScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final state = ref.watch(documentViewerControllerProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(state.target?.name ?? ''),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          tooltip: l10n.viewerClose,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+    return DialogPage(
+      compactBar: true,
+      inset: false,
+      title: Text(state.target?.name ?? ''),
+      leading: IconButton(
+        icon: const Icon(Icons.close),
+        tooltip: l10n.viewerClose,
+        onPressed: () => Navigator.of(context).pop(),
       ),
       body: switch (state.stage) {
         DocumentStage.closed => const SizedBox.shrink(),
-        DocumentStage.opening => const Center(
-          child: CircularProgressIndicator(),
-        ),
+        DocumentStage.opening => const ShellLoadingView(),
         DocumentStage.failed => ViewerFailureView(
           failure: state.failure ?? ViewerFailure.unreadable,
           name: state.target?.name ?? '',
@@ -131,6 +131,11 @@ class _PdfView extends ConsumerWidget {
 class _BookView extends ConsumerWidget {
   const _BookView();
 
+  /// The column a chapter is set in: a measure rather than the window's
+  /// width, since a line of text running the width of a desktop display is
+  /// unreadable.
+  static const double _measure = 720;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
@@ -143,12 +148,10 @@ class _BookView extends ConsumerWidget {
       children: [
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.xl),
+            padding: const EdgeInsets.all(BifrostSpace.s32),
             child: Center(
               child: ConstrainedBox(
-                // A measure rather than the window's width: a line of text
-                // running the width of a desktop display is unreadable.
-                constraints: const BoxConstraints(maxWidth: 720),
+                constraints: const BoxConstraints(maxWidth: _measure),
                 child: HtmlWidget(
                   chapter?.html ?? '',
                   // The same renderer the saved-page viewer uses, refusing a
@@ -162,7 +165,7 @@ class _BookView extends ConsumerWidget {
         ),
         const Divider(height: 1, thickness: 1),
         Padding(
-          padding: const EdgeInsets.all(AppSpacing.sm),
+          padding: const EdgeInsets.all(BifrostSpace.s8),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -173,12 +176,12 @@ class _BookView extends ConsumerWidget {
                     ? () => unawaited(controller.previous())
                     : null,
               ),
-              const SizedBox(width: AppSpacing.md),
+              const SizedBox(width: BifrostSpace.s16),
               Text(
                 l10n.viewerChapterOf(state.position + 1, state.chapters.length),
                 style: theme.textTheme.bodyMedium,
               ),
-              const SizedBox(width: AppSpacing.md),
+              const SizedBox(width: BifrostSpace.s16),
               IconButton(
                 tooltip: l10n.viewerNext,
                 icon: const Icon(Icons.chevron_right),

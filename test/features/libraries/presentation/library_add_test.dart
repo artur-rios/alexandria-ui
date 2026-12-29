@@ -10,12 +10,15 @@ import 'package:alexandria_ui/features/indexing/domain/index_run.dart';
 import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/libraries/domain/library_gateway.dart';
 import 'package:alexandria_ui/features/libraries/presentation/libraries_view.dart';
+import 'package:alexandria_ui/features/libraries/presentation/library_name_dialog.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_navigation_panel.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_ways_out.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_folder_picker.dart';
 import '../../../support/fake_index_gateway.dart';
@@ -390,5 +393,70 @@ void main() {
         ));
       },
     );
+  });
+
+  group("the name dialog, drawn as Bifrost's dialog", () {
+    Finder theDialog() => find.descendant(
+      of: find.byType(LibraryNameDialog),
+      matching: find.byType(AlertDialog),
+    );
+
+    Finder inDialog(Finder finder) =>
+        find.descendant(of: find.byType(LibraryNameDialog), matching: finder);
+
+    testWidgets('GivenTheLibraryNameDialogFromAdd_WhenOpened'
+        '_ThenItIsAnAlertDialog560WideWithItsFieldFocused', (tester) async {
+      await openLibraries(tester);
+
+      await pressAdd(tester);
+      await tester.pumpAndSettle();
+
+      expect(theDialog(), findsOneWidget);
+      expect(
+        (tester.widget<AlertDialog>(theDialog()).title! as Text).data,
+        messages(tester).libraryAdd,
+      );
+      expect(
+        tester
+            .getSize(
+              find
+                  .descendant(of: theDialog(), matching: find.byType(Material))
+                  .first,
+            )
+            .width,
+        BifrostSizes.dialogMax,
+      );
+      expect(
+        fieldHasTheFocus(tester, inDialog(find.byType(TextField))),
+        isTrue,
+      );
+    });
+
+    // Review Focus 5: every way out adds nothing, as before.
+    for (final way in [...WayOut.values, null]) {
+      final by = way?.label ?? 'Cancel';
+      testWidgets('GivenTheNameOfANewLibrary_WhenLeftBy$by'
+          '_ThenItClosesAndNothingIsAdded', (tester) async {
+        final opened = await openLibraries(tester);
+        await pressAdd(tester);
+        await tester.pumpAndSettle();
+        expect(find.byType(LibraryNameDialog), findsOneWidget);
+
+        if (way == null) {
+          await tester.tap(
+            inDialog(find.widgetWithText(TextButton, messages(tester).cancel)),
+          );
+          await tester.pumpAndSettle();
+        } else {
+          await leaveBy(tester, way);
+        }
+
+        expect(find.byType(LibraryNameDialog), findsNothing);
+        expect(opened.gateway.registered, isEmpty);
+        expect(opened.index.reads, isEmpty);
+        // Back on Manage libraries, which stays open.
+        expect(find.byType(LibrariesView), findsOneWidget);
+      });
+    }
   });
 }

@@ -1,11 +1,11 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../catalog/domain/catalog_file.dart';
 
 /// Adds a book or comic to a reading list from its detail view (UC-31 main
@@ -53,15 +53,16 @@ class AddToReadingListButton extends ConsumerWidget {
       ],
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
+          horizontal: BifrostSpace.s16,
+          vertical: BifrostSpace.s8,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(Icons.library_add_outlined),
-            const SizedBox(width: AppSpacing.sm),
-            Text(l10n.readingListAddTo),
+            const SizedBox(width: BifrostSpace.s8),
+            // Wraps rather than overflowing a narrow dialog.
+            Flexible(child: Text(l10n.readingListAddTo)),
           ],
         ),
       ),

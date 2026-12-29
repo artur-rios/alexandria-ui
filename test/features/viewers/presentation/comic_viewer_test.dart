@@ -1,22 +1,30 @@
 import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/theme/playback_colors.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
+import 'package:alexandria_ui/features/shell/presentation/async_state_view.dart';
+import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
 import 'package:alexandria_ui/features/viewers/application/comic_viewer_controller.dart';
 import 'package:alexandria_ui/features/viewers/domain/file_viewer.dart';
 import 'package:alexandria_ui/features/viewers/presentation/comic_viewer_screen.dart';
+import 'package:alexandria_ui/features/viewers/presentation/viewer_failure_view.dart';
+import 'package:alexandria_ui/features/viewers/presentation/viewer_notice.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_comic_gateway.dart';
 import '../../../support/fake_document_gateway.dart';
 import '../../../support/shell_harness.dart';
 import '../../../support/file_row.dart';
+import '../../../support/viewer_checks.dart';
 
 /// Reading a comic book (UC-23, FR-VW-03, FR-VW-07, FR-VW-08).
 void main() {
@@ -36,6 +44,7 @@ void main() {
     FakeReadingPositionStore? positions,
     Locale? locale,
     ThemeMode themeMode = ThemeMode.light,
+    Size size = const Size(1440, 1000),
     bool openIt = true,
   }) async {
     final file = aFile(
@@ -59,7 +68,7 @@ void main() {
     final container = await tester.pumpShell(
       locale: locale,
       themeMode: themeMode,
-      surfaceSize: const Size(1440, 1000),
+      surfaceSize: size,
       extraOverrides: <Override>[
         catalogGatewayProvider.overrideWithValue(catalog),
         comicGatewayProvider.overrideWithValue(archive),
@@ -376,6 +385,249 @@ void main() {
           );
         },
       );
+    }
+  });
+
+  group('drawn from Bifrost', () {
+    // Decision 6: the failure view is drawn on the black surround, in both
+    // themes, and is read there.
+    for (final (name, themeMode) in [
+      ('Light', ThemeMode.light),
+      ('Dark', ThemeMode.dark),
+    ]) {
+      testWidgets('GivenThe${name}Theme_WhenTheComicViewerFailsToOpen'
+          '_ThenItsFailureViewReachesAAOnTheSurround', (tester) async {
+        await open(
+          tester,
+          themeMode: themeMode,
+          comics: FakeComicGateway()
+            ..archiveFailure = ViewerFailure.missingOnDisk,
+        );
+
+        expectAAOnTheSurround(
+          tester.measureTheFailureViewOnTheSurround(
+            ComicViewerScreen,
+            message: messages(tester).viewerFileMissing,
+            rescan: messages(tester).detailsRescan,
+          ),
+        );
+        expect(
+          tester.groundOf(ComicViewerScreen),
+          PlaybackColors.standard.surround,
+        );
+      });
+    }
+
+    // Review Focus 4: the surround is the file's, and black whatever the
+    // theme; the bars are the application's, and follow the theme it was
+    // told to use rather than the system's.
+    for (final (chosen, system) in [
+      (ThemeMode.light, Brightness.light),
+      (ThemeMode.light, Brightness.dark),
+      (ThemeMode.dark, Brightness.light),
+      (ThemeMode.dark, Brightness.dark),
+    ]) {
+      final name = chosen == ThemeMode.dark ? 'Dark' : 'Light';
+      final other = system == Brightness.dark ? 'Dark' : 'Light';
+      testWidgets(
+        'Given${name}ChosenOnA${other}System'
+        '_WhenTheComicViewerIsOpen_ThenTheSurroundIsBlackAndTheBarsFollowTheApp',
+        (tester) async {
+          tester.platformDispatcher.platformBrightnessTestValue = system;
+          addTearDown(
+            tester.platformDispatcher.clearPlatformBrightnessTestValue,
+          );
+          final expected = chosen == ThemeMode.dark
+              ? Brightness.dark
+              : Brightness.light;
+          await open(tester, themeMode: chosen);
+
+          expect(
+            tester.groundOf(ComicViewerScreen),
+            PlaybackColors.standard.surround,
+          );
+          final bars = [
+            tester.surfaceAround(
+              tester.inPage(
+                ComicViewerScreen,
+                find.byTooltip(messages(tester).comicFitPage),
+              ),
+            ),
+            tester.surfaceAround(
+              tester.inPage(
+                ComicViewerScreen,
+                find.byTooltip(messages(tester).comicNextPage),
+              ),
+            ),
+          ];
+          for (final bar in bars) {
+            expect(ThemeData.estimateBrightnessForColor(bar), expected);
+          }
+        },
+      );
+    }
+
+    // The bars under the black surround are one tone, the theme's surface,
+    // as the video's controls are; the skipped-pages notice above the page
+    // bar keeps its container, and so reads apart from it.
+    for (final (name, themeMode) in [
+      ('Light', ThemeMode.light),
+      ('Dark', ThemeMode.dark),
+    ]) {
+      testWidgets('GivenThe${name}Theme_WhenAComicWithASkippedPageIsRead'
+          '_ThenItsPageBarIsTheThemesSurfaceApartFromTheNotice', (
+        tester,
+      ) async {
+        await open(
+          tester,
+          themeMode: themeMode,
+          comics: FakeComicGateway()..undecodable.add(2),
+        );
+        await tester.tap(find.byIcon(Icons.chevron_right));
+        await tester.pumpAndSettle();
+
+        final screen = tester.element(find.byType(ComicViewerScreen));
+        final bar = tester.surfaceAround(
+          tester.inPage(
+            ComicViewerScreen,
+            find.byTooltip(messages(tester).comicNextPage),
+          ),
+        );
+        expect(bar, BifrostColors.of(screen).surface);
+        final notice = tester.surfaceAround(
+          tester.inPage(ComicViewerScreen, find.byType(IconBesideText)),
+        );
+        expect(notice, Theme.of(screen).colorScheme.secondaryContainer);
+        expect(notice, isNot(bar));
+      });
+    }
+
+    testWidgets('GivenTheComicViewerFailsToOpen_WhenDrawn'
+        '_ThenItsFailureViewIsTheSharedFailureLayout', (tester) async {
+      await open(
+        tester,
+        comics: FakeComicGateway()
+          ..archiveFailure = ViewerFailure.missingOnDisk,
+      );
+
+      expect(
+        find.descendant(
+          of: tester.inPage(ComicViewerScreen, find.byType(ViewerFailureView)),
+          matching: find.byType(ShellFailureLayout),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    // Decision 21.
+    testWidgets('GivenTheComicViewer_WhenOpened'
+        '_ThenItsBarIsMaterialsHeightWithTheFilesNameAndItsCloseButton', (
+      tester,
+    ) async {
+      await open(tester);
+
+      tester.expectACompactViewerBar(
+        ComicViewerScreen,
+        title: 'Watchmen 01.cbz',
+        closeTooltip: messages(tester).viewerClose,
+      );
+      IconButton toggle(String tooltip) => tester.widget<IconButton>(
+        find.descendant(
+          of: tester.inPage(ComicViewerScreen, find.byType(AppBar)),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is IconButton && widget.tooltip == tooltip,
+          ),
+        ),
+      );
+      expect(toggle(messages(tester).comicFitPage).isSelected, isTrue);
+      expect(toggle(messages(tester).comicFitWidth).isSelected, isFalse);
+
+      await tester.tap(find.byIcon(Icons.width_normal_outlined));
+      await tester.pumpAndSettle();
+
+      expect(toggle(messages(tester).comicFitPage).isSelected, isFalse);
+      expect(toggle(messages(tester).comicFitWidth).isSelected, isTrue);
+    });
+
+    testWidgets(
+      'GivenASkippedPageInAComic_WhenDrawn_ThenItIsThePageViewersWarningNotice',
+      (tester) async {
+        await open(tester, comics: FakeComicGateway()..undecodable.add(2));
+        await tester.tap(find.byIcon(Icons.chevron_right));
+        await tester.pumpAndSettle();
+
+        // A comic with a page skipped is still being read: the line is the
+        // page viewer's warning notice, one form for both viewers.
+        final screen = tester.element(find.byType(ComicViewerScreen));
+        final theme = Theme.of(screen);
+        final message = messages(tester).comicPagesSkipped('2');
+        final line = tester.inPage(
+          ComicViewerScreen,
+          find.widgetWithText(IconBesideText, message),
+        );
+        expect(line, findsOneWidget);
+        expect(
+          find.ancestor(of: line, matching: find.byType(ViewerNotice)),
+          findsOneWidget,
+          reason: "the page viewer's notice, shared",
+        );
+        final drawn = tester.widget<IconBesideText>(line);
+        expect(drawn.icon, Icons.broken_image_outlined);
+        expect(drawn.colour, BifrostColors.of(screen).warning);
+        expect(
+          tester.wordsColourOf(
+            find.descendant(of: line, matching: find.text(message)),
+          ),
+          theme.colorScheme.onSecondaryContainer,
+        );
+        expect(
+          tester.surfaceAround(line),
+          theme.colorScheme.secondaryContainer,
+          reason: "the notice's container",
+        );
+      },
+    );
+
+    // Review Focus 5, as it was before: the page's own focus is outside its
+    // Scaffold, so Escape reaches the route.
+    testWidgets('GivenTheComicViewerOpen_WhenEscapeIsPressed_ThenItCloses', (
+      tester,
+    ) async {
+      await open(tester);
+
+      await tester.expectLeftBy(
+        ComicViewerScreen,
+        escape: true,
+        closeTooltip: messages(tester).viewerClose,
+      );
+    });
+
+    // The plan's global constraint: every bar at 1.5× and at 2×.
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (state, comics) in [
+        ('WithAPageSkipped', () => FakeComicGateway()..undecodable.add(2)),
+        (
+          'AndItFailed',
+          () =>
+              FakeComicGateway()..archiveFailure = ViewerFailure.missingOnDisk,
+        ),
+      ]) {
+        testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+            '_WhenTheComicViewerIsOpen${state}_ThenNothingOverflows', (
+          tester,
+        ) async {
+          scaleTheText(tester, scale);
+          final gateway = comics();
+          await open(tester, size: const Size(1024, 640), comics: gateway);
+          if (gateway.archiveFailure == null) {
+            await tester.tap(find.byIcon(Icons.chevron_right));
+            await tester.pumpAndSettle();
+          }
+
+          expect(tester.takeException(), isNull);
+          expect(find.byType(ComicViewerScreen), findsOneWidget);
+        });
+      }
     }
   });
 }

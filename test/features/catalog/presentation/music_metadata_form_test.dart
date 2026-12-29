@@ -7,13 +7,17 @@ import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/catalog/domain/music_metadata.dart';
+import 'package:alexandria_ui/features/catalog/presentation/file_details_view.dart';
 import 'package:alexandria_ui/features/catalog/presentation/music_metadata_form.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
+import '../../../support/dialog_ways_out.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/keyboard.dart';
 import '../../../support/fake_library_gateway.dart';
@@ -50,6 +54,7 @@ void main() {
     List<MetadataEditOutcome> outcomes = const [],
     ThemeMode themeMode = ThemeMode.light,
     Locale? locale,
+    Size surfaceSize = const Size(1440, 1000),
   }) async {
     final loaded = details ?? aTrack();
     final gateway = FakeCatalogGateway(
@@ -65,7 +70,7 @@ void main() {
     final container = await tester.pumpShell(
       themeMode: themeMode,
       locale: locale,
-      surfaceSize: const Size(1440, 1000),
+      surfaceSize: surfaceSize,
       extraOverrides: <Override>[
         catalogGatewayProvider.overrideWithValue(gateway),
       ],
@@ -77,6 +82,9 @@ void main() {
     // reached from the folder holding it, which names an audio file by its
     // metadata title rather than its file name (FR-CT-13).
     await openDetailsOf(tester, 'So What');
+    await tester.pumpAndSettle();
+    // Scrolled to first: in a small window it is below the details' fold.
+    await tester.ensureVisible(find.byIcon(Icons.edit_outlined));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.edit_outlined));
     await tester.pumpAndSettle();
@@ -628,6 +636,155 @@ void main() {
           );
         },
       );
+    }
+  });
+
+  AppLocalizations messages(WidgetTester tester) =>
+      AppLocalizations.of(tester.element(find.byType(ShellScreen)));
+
+  /// The form's dialog: the `AlertDialog` it is drawn in.
+  Finder theDialog() => find.descendant(
+    of: find.byType(MusicMetadataForm),
+    matching: find.byType(AlertDialog),
+  );
+
+  /// The dialog's own surface, as wide and as tall as it is drawn.
+  Finder surface() =>
+      find.descendant(of: theDialog(), matching: find.byType(Material)).first;
+
+  group("drawn as Bifrost's dialog", () {
+    const refusal = MetadataEditOutcome.failed(
+      failure: Failure.invalidInput(
+        family: CoreStatusFamily.file,
+        code: FILE_ERR_INVALID_INPUT,
+      ),
+    );
+
+    testWidgets('GivenMusicMetadataFormAt1280_WhenOpened'
+        '_ThenItIsAnAlertDialog560WideWithTodaysTitle', (tester) async {
+      await openForm(tester, surfaceSize: const Size(1280, 800));
+
+      expect(theDialog(), findsOneWidget);
+      expect(
+        (tester.widget<AlertDialog>(theDialog()).title! as Text).data,
+        messages(tester).musicMetadataTitle,
+      );
+      expect(tester.getSize(surface()).width, BifrostSizes.dialogMax);
+    });
+
+    // The plan's global constraint: the minimum window, text at 1.5× and 2×,
+    // with the most the form can show.
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+          '_WhenMusicMetadataFormIsOpen_ThenItScrollsAndNothingOverflows', (
+        tester,
+      ) async {
+        scaleTheText(tester, scale);
+        await openForm(
+          tester,
+          surfaceSize: const Size(1024, 640),
+          outcomes: const [refusal],
+        );
+        await enter(
+          tester,
+          messages(tester).musicMetadataFieldTitle,
+          'So What?',
+        );
+        await tester.tap(find.text(messages(tester).musicMetadataSave));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        final dialog = tester.getRect(surface());
+        expect(dialog.top, greaterThanOrEqualTo(0));
+        expect(dialog.bottom, lessThanOrEqualTo(640));
+        final lastPart = find.text(messages(tester).failureInvalidInput);
+        final scrollable = find.ancestor(
+          of: lastPart,
+          matching: find.byType(Scrollable),
+        );
+        expect(scrollable, findsWidgets);
+        expect(
+          tester
+              .state<ScrollableState>(scrollable.first)
+              .position
+              .maxScrollExtent,
+          greaterThan(0),
+        );
+        await tester.ensureVisible(lastPart);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getRect(lastPart).bottom,
+          lessThanOrEqualTo(tester.getRect(surface()).bottom),
+        );
+      });
+    }
+
+    testWidgets('GivenTheCoreRefuses_WhenItAnswers'
+        '_ThenTheRefusalIsAnErrorIconBesideItsWords', (tester) async {
+      await openForm(tester, outcomes: const [refusal]);
+
+      await enter(tester, messages(tester).musicMetadataFieldTitle, 'So What?');
+      await tester.tap(find.text(messages(tester).musicMetadataSave));
+      await tester.pumpAndSettle();
+
+      tester.expectAFailuresLine(
+        MusicMetadataForm,
+        messages(tester).failureInvalidInput,
+      );
+    });
+  });
+
+  // Review Focus 5: every way out of the form is what it was, and the
+  // keyboard starts in its first field.
+  group('the ways out', () {
+    testWidgets(
+      'GivenMusicMetadataForm_WhenOpened_ThenItsFirstFieldHasTheFocus',
+      (tester) async {
+        await openForm(tester, surfaceSize: const Size(1440, 1000));
+
+        expect(
+          fieldHasTheFocus(
+            tester,
+            find.descendant(
+              of: find.byType(MusicMetadataForm),
+              matching: find.byType(TextField),
+            ),
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    for (final way in [...WayOut.values, null]) {
+      final by = way?.label ?? 'Cancel';
+      testWidgets('GivenMusicMetadataForm_WhenLeftBy$by'
+          '_ThenItClosesAndNothingIsWritten', (tester) async {
+        final (_, gateway) = await openForm(
+          tester,
+          surfaceSize: const Size(1440, 1000),
+        );
+
+        if (way == null) {
+          await tester.tap(
+            find.descendant(
+              of: find.byType(MusicMetadataForm),
+              matching: find.widgetWithText(
+                TextButton,
+                messages(tester).musicMetadataCancel,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        } else {
+          await leaveBy(tester, way);
+        }
+
+        expect(find.byType(MusicMetadataForm), findsNothing);
+        expect(gateway.edits, isEmpty);
+        // Back on the file's details, which stay open.
+        expect(find.byType(FileDetailsView), findsOneWidget);
+      });
     }
   });
 }

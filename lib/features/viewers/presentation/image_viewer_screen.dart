@@ -1,15 +1,16 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/playback_colors.dart';
 import '../../catalog/domain/catalog_file.dart';
+import '../../shell/presentation/dialog_page.dart';
 import '../application/image_viewer_controller.dart';
 import '../domain/file_viewer.dart';
 import 'viewer_failure_view.dart';
@@ -87,33 +88,40 @@ class _ImageViewerScreenState extends ConsumerState<ImageViewerScreen> {
         },
         child: Focus(
           autofocus: true,
-          child: Scaffold(
-            backgroundColor: context.playbackColors.surround,
-            appBar: AppBar(
-              title: Text(state.current?.name ?? ''),
-              leading: IconButton(
-                icon: const Icon(Icons.close),
-                tooltip: l10n.viewerClose,
-                onPressed: () => Navigator.of(context).pop(),
+          child: DialogPage(
+            compactBar: true,
+            inset: false,
+            // The page is the file's: black in both themes, and the bars
+            // above and below it stay the application's.
+            background: context.playbackColors.surround,
+            title: Text(state.current?.name ?? ''),
+            leading: IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: l10n.viewerClose,
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+            actions: [
+              IconButton(
+                tooltip: l10n.imageFit,
+                icon: const Icon(Icons.fit_screen_outlined),
+                onPressed: _resetFit,
               ),
-              actions: [
-                IconButton(
-                  tooltip: l10n.imageFit,
-                  icon: const Icon(Icons.fit_screen_outlined),
-                  onPressed: _resetFit,
+            ],
+            body: Column(
+              children: [
+                Expanded(
+                  child: switch (state.stage) {
+                    ImageStage.closed => const SizedBox.shrink(),
+                    ImageStage.failed => _Failed(
+                      failure: state.failure ?? ViewerFailure.unreadable,
+                      name: state.current?.name ?? '',
+                    ),
+                    ImageStage.open => _Image(transform: _transform),
+                  },
                 ),
-                const SizedBox(width: AppSpacing.sm),
+                const _ImageBar(),
               ],
             ),
-            body: switch (state.stage) {
-              ImageStage.closed => const SizedBox.shrink(),
-              ImageStage.failed => _Failed(
-                failure: state.failure ?? ViewerFailure.unreadable,
-                name: state.current?.name ?? '',
-              ),
-              ImageStage.open => _Image(transform: _transform),
-            },
-            bottomNavigationBar: const _ImageBar(),
           ),
         ),
       ),
@@ -189,11 +197,16 @@ class _Failed extends ConsumerWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Expanded(
-          child: ViewerFailureView(failure: failure, name: name),
+          child: ViewerFailureView(
+            failure: failure,
+            name: name,
+            // Drawn on the surround, which is black in both themes.
+            foreground: context.playbackColors.onSurround,
+          ),
         ),
         if (failure == ViewerFailure.unreadable && state.hasNext)
           Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+            padding: const EdgeInsets.only(bottom: BifrostSpace.s32),
             child: FilledButton.icon(
               onPressed: ref.read(imageViewerControllerProvider.notifier).next,
               icon: const Icon(Icons.chevron_right),
@@ -216,10 +229,12 @@ class _ImageBar extends ConsumerWidget {
     final state = ref.watch(imageViewerControllerProvider);
     final controller = ref.read(imageViewerControllerProvider.notifier);
 
+    // Under the black surround, the bars are one tone, the theme's surface,
+    // as the video player's controls are.
     return Material(
-      color: theme.colorScheme.surfaceContainerHigh,
+      color: BifrostColors.of(context).surface,
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.sm),
+        padding: const EdgeInsets.all(BifrostSpace.s8),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -228,12 +243,12 @@ class _ImageBar extends ConsumerWidget {
               icon: const Icon(Icons.chevron_left),
               onPressed: state.hasPrevious ? controller.previous : null,
             ),
-            const SizedBox(width: AppSpacing.md),
+            const SizedBox(width: BifrostSpace.s16),
             Text(
               l10n.imageOf(state.index + 1, state.files.length),
               style: theme.textTheme.bodyMedium,
             ),
-            const SizedBox(width: AppSpacing.md),
+            const SizedBox(width: BifrostSpace.s16),
             IconButton(
               tooltip: l10n.imageNext,
               icon: const Icon(Icons.chevron_right),

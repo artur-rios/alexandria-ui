@@ -2,18 +2,26 @@ import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/failures/core_status.dart';
 import 'package:alexandria_ui/core/failures/failure.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/theme/breakpoints.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart'
     as gateway
     show CatalogListing;
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
+import 'package:alexandria_ui/features/catalog/presentation/file_tiles.dart';
 import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/libraries/presentation/libraries_view.dart';
 import 'package:alexandria_ui/features/libraries/presentation/library_view.dart';
 import 'package:alexandria_ui/features/catalog/presentation/catalog_search_view.dart';
 import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
+import 'package:alexandria_ui/features/shell/presentation/async_state_view.dart';
+import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
+import 'package:alexandria_ui/features/shell/presentation/section_heading.dart';
+import 'package:alexandria_ui/features/shell/presentation/shell_empty_view.dart';
+import 'package:alexandria_ui/features/shell/presentation/shell_menu_bar.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
 import 'package:alexandria_ui/features/viewers/presentation/document_viewer_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -444,6 +452,396 @@ void main() {
         );
       },
     );
+  });
+
+  group('drawn from Bifrost', () {
+    /// The rows of a search across [files], in the window [size] at text
+    /// [scale]: some long, some in a library, some partial.
+    Future<void> searchAcross(
+      WidgetTester tester, {
+      required Map<FileType, gateway.CatalogListing> listings,
+      required String term,
+      Size size = const Size(1280, 800),
+      double scale = 1,
+      List<Override> extraOverrides = const [],
+    }) async {
+      if (scale != 1) {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      }
+      await tester.pumpShell(
+        surfaceSize: size,
+        extraOverrides: [
+          catalogGatewayProvider.overrideWithValue(
+            FakeCatalogGateway(listings: listings),
+          ),
+          libraryGatewayProvider.overrideWithValue(
+            FakeLibraryGateway(
+              libraries: const [
+                Library(
+                  uuid: 'lib-1',
+                  name: 'Rust course',
+                  rootPath: '/courses/rust',
+                ),
+              ],
+            ),
+          ),
+          folderPickerProvider.overrideWithValue(FakeFolderPicker()),
+          ...extraOverrides,
+        ],
+      );
+      await search(tester, term);
+    }
+
+    /// Notes whose names and paths run from short to long, the odd ones in a
+    /// library, and one image.
+    Map<FileType, gateway.CatalogListing> mixed({int notes = 6}) => {
+      FileType.text: gateway.CatalogListing.loaded(
+        files: [
+          for (var i = 0; i < notes; i++)
+            FileDetails(
+              file: aFile(
+                uuid: 'note-$i',
+                name: i.isEven
+                    ? 'blue $i.md'
+                    : 'A blue note whose name is long enough to be cut at '
+                          'the end of its row, number $i.md',
+                path: i.isEven
+                    ? null
+                    : '/home/owner/a/very/long/path/that/goes/on/and/on/'
+                          'past/the/edge/of/any/row/note-$i.md',
+              ),
+              libraryUuid: i.isOdd ? 'lib-1' : null,
+            ),
+        ],
+      ),
+      FileType.image: loadedDetails([
+        aFile(uuid: 'b', name: 'blue.png', type: FileType.image),
+      ]),
+    };
+
+    Finder inResults(Finder finder) => find.descendant(
+      of: find.byType(CatalogSearchResults),
+      matching: finder,
+    );
+
+    Finder pagePanel() => find
+        .ancestor(
+          of: find.byType(ShellContentArea),
+          matching: find.byType(BifrostPanel),
+        )
+        .first;
+
+    testWidgets(
+      'GivenMatchesOfTwoTypes_WhenResultsAreDrawn_ThenEachGroupHasASectionHeading',
+      (tester) async {
+        await searchAcross(tester, listings: aLibrary(), term: 'blue');
+        final l10n = localizations(tester);
+
+        for (final title in [l10n.destinationNotes, l10n.destinationImages]) {
+          expect(
+            inResults(find.widgetWithText(SectionHeading, title)),
+            findsOneWidget,
+            reason: title,
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'GivenAMatch_WhenItsRowIsDrawn_ThenTheTermIsUnderlinedInTheAccent',
+      (tester) async {
+        await searchAcross(tester, listings: aLibrary(), term: 'blue');
+
+        final drawn = tester
+            .widgetList<RichText>(inResults(find.byType(RichText)))
+            .singleWhere((text) => text.text.toPlainText() == 'blue.png');
+
+        // Each run of words with the style it is drawn in: its own merged
+        // over every span's above it, down from the row's.
+        final runs = <String, TextStyle>{};
+        void walk(InlineSpan span, TextStyle inherited) {
+          final style = inherited.merge(span.style);
+          if (span is TextSpan) {
+            if (span.text case final String text when text.isNotEmpty) {
+              runs[text] = style;
+            }
+            for (final child in span.children ?? const <InlineSpan>[]) {
+              walk(child, style);
+            }
+          }
+        }
+
+        walk(drawn.text, const TextStyle());
+        expect(runs.keys, ['blue', '.png']);
+
+        final accent = BifrostColors.of(
+          tester.element(find.byWidget(drawn)),
+        ).accent;
+        final term = runs['blue']!;
+        final rest = runs['.png']!;
+        // Marked by its shape as well as its colour: the name is already
+        // bold, so weight could not tell the term apart.
+        expect(term.decoration, TextDecoration.underline);
+        expect(term.decorationColor, accent);
+        expect(term.color, accent);
+        expect(rest.decoration ?? TextDecoration.none, TextDecoration.none);
+        expect(rest.color, isNot(accent));
+      },
+    );
+
+    for (final (given, listings, term, icon, offersALibrary) in [
+      ('NoMatch', aLibrary(), 'reggae', Icons.search_off_outlined, false),
+      (
+        'AnEmptyCatalog',
+        const <FileType, gateway.CatalogListing>{},
+        'blue',
+        Icons.inbox_outlined,
+        true,
+      ),
+    ]) {
+      testWidgets('Given${given}_WhenDrawn_ThenItIsTheOneSentenceEmptyView', (
+        tester,
+      ) async {
+        await searchAcross(tester, listings: listings, term: term);
+        final l10n = localizations(tester);
+
+        final view = inResults(find.byType(ShellEmptyView));
+        expect(view, findsOneWidget);
+        final drawn = tester.widget<ShellEmptyView>(view);
+        expect(
+          drawn.message,
+          offersALibrary
+              ? l10n.catalogEmptyFirstRun
+              : l10n.searchNoResults(term),
+        );
+        expect(drawn.icon, icon);
+        expect(
+          find.descendant(
+            of: view,
+            matching: find.widgetWithText(FilledButton, l10n.libraryAdd),
+          ),
+          offersALibrary ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.ancestor(of: view, matching: find.byType(ShellStateScroll)),
+          findsOneWidget,
+        );
+        expect(find.byType(BifrostEmptyState), findsNothing);
+      });
+    }
+
+    for (final (given, term) in [('Results', 'blue'), ('NoMatch', 'reggae')]) {
+      testWidgets('GivenAPartialAnswerWith$given'
+          '_WhenDrawn_ThenTheNoteIsMutedWithAnInformationIcon', (tester) async {
+        await searchAcross(
+          tester,
+          listings: {
+            ...aLibrary(),
+            FileType.document: const gateway.CatalogListing.failed(
+              failure: Failure.disk(family: CoreStatusFamily.file, code: 6),
+            ),
+          },
+          term: term,
+        );
+        final l10n = localizations(tester);
+
+        final note = inResults(
+          find.widgetWithText(IconBesideText, l10n.searchPartial),
+        );
+        expect(note, findsOneWidget);
+        final drawn = tester.widget<IconBesideText>(note);
+        final muted = BifrostColors.of(tester.element(note)).muted;
+        expect(drawn.icon, Icons.info_outline);
+        expect(drawn.colour, muted);
+        expect(drawn.style?.color, muted);
+      });
+    }
+
+    testWidgets('GivenAPartialAnswerAndNoMatch_WhenDrawn'
+        '_ThenTheNoteFollowsItsSentenceCentredUnderIt', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await searchAcross(
+        tester,
+        listings: {
+          ...aLibrary(),
+          FileType.document: const gateway.CatalogListing.failed(
+            failure: Failure.disk(family: CoreStatusFamily.file, code: 6),
+          ),
+        },
+        term: 'reggae',
+      );
+      final l10n = localizations(tester);
+
+      final sentence = inResults(find.text(l10n.searchNoResults('reggae')));
+      final note = inResults(
+        find.widgetWithText(IconBesideText, l10n.searchPartial),
+      );
+      // In the empty state's own scroll, under the view rather than as
+      // its action.
+      expect(
+        find.ancestor(of: note, matching: find.byType(ShellStateScroll)),
+        findsOneWidget,
+      );
+      expect(
+        find.ancestor(of: note, matching: find.byType(ShellEmptyView)),
+        findsNothing,
+      );
+      expect(
+        tester.getTopLeft(note).dy,
+        greaterThan(tester.getBottomLeft(sentence).dy),
+      );
+      expect(
+        tester.getCenter(note).dx,
+        moreOrLessEquals(tester.getCenter(sentence).dx, epsilon: 1),
+      );
+
+      final order = tester.semantics.simulatedAccessibilityTraversal().toList();
+      final said = order.indexWhere(
+        (node) => node.label == l10n.searchNoResults('reggae'),
+      );
+      final noted = order.indexWhere(
+        (node) => node.label == l10n.searchPartial,
+      );
+      expect([said, noted], everyElement(isNonNegative));
+      expect(said, lessThan(noted));
+      semantics.dispose();
+    });
+
+    for (final scale in [1.0, 1.5, 2.0]) {
+      testWidgets(
+        'GivenResultsOfMixedLengths_WhenListed_ThenEveryRowHasOneHeight'
+        ' (text at ${scale}x)',
+        (tester) async {
+          await searchAcross(
+            tester,
+            listings: mixed(notes: 2),
+            term: 'blue',
+            size: Breakpoint.minimumWindowSize,
+            scale: scale,
+          );
+
+          // A short name, a long one in a library, and an image's.
+          final rows = inResults(find.byType(ListTile));
+          expect(rows, findsNWidgets(3));
+          final heights = {
+            for (var i = 0; i < 3; i++) tester.getSize(rows.at(i)).height,
+          };
+          expect(heights, hasLength(1));
+          final row = heights.single;
+          expect(row, greaterThanOrEqualTo(BifrostSizes.row));
+          expect(
+            row,
+            FileRow.heightIn(tester.element(rows.first), detailed: false),
+            reason: "a result is as high as a file's row in a library",
+          );
+          if (scale > 1) expect(row, greaterThan(BifrostSizes.row));
+          expect(
+            tester
+                .widget<Chip>(inResults(find.byType(Chip)).first)
+                .visualDensity,
+            VisualDensity.compact,
+            reason: 'the library tag is a label, not a target',
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    for (final (tier, size) in [
+      ('Icons', Breakpoint.minimumWindowSize),
+      ('Labels', const Size(1280, 800)),
+      ('Wide', const Size(1700, 1000)),
+    ]) {
+      testWidgets(
+        'GivenThe${tier}Tier_WhenResultsAreDrawn_ThenTheirFirstLineStartsWhereTheBarsTitleDoes',
+        (tester) async {
+          await searchAcross(
+            tester,
+            listings: aLibrary(),
+            term: 'blue',
+            size: size,
+          );
+          final l10n = localizations(tester);
+
+          expect(
+            tester
+                .getTopLeft(inResults(find.text(l10n.searchResultsFor('blue'))))
+                .dx,
+            tester
+                .getTopLeft(
+                  find.descendant(
+                    of: find.byType(ShellMenuBar),
+                    matching: find.text(l10n.destinationHome),
+                  ),
+                )
+                .dx,
+          );
+        },
+      );
+    }
+
+    testWidgets(
+      'GivenResultsScrolledToTheirEnd_WhenDrawn_ThenTheLastRowEnds24PixelsAboveThePanelsEdge',
+      (tester) async {
+        await searchAcross(
+          tester,
+          listings: mixed(notes: 20),
+          term: 'blue',
+          size: Breakpoint.minimumWindowSize,
+        );
+
+        final results = tester.state<ScrollableState>(
+          inResults(find.byType(Scrollable)).last,
+        );
+        expect(results.position.maxScrollExtent, greaterThan(0));
+        results.position.jumpTo(results.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+
+        final last = find
+            .ancestor(
+              of: inResults(find.text('blue.png')),
+              matching: find.byType(ListTile),
+            )
+            .first;
+        expect(
+          tester.getRect(pagePanel()).bottom - tester.getRect(last).bottom,
+          BifrostSpace.s24,
+        );
+      },
+    );
+
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (state, listings, term) in [
+        ('Results', mixed(), 'blue'),
+        (
+          'APartialNoMatch',
+          {
+            ...aLibrary(),
+            FileType.document: const gateway.CatalogListing.failed(
+              failure: Failure.disk(family: CoreStatusFamily.file, code: 6),
+            ),
+          },
+          'reggae',
+        ),
+        ('AnEmptyCatalog', const <FileType, gateway.CatalogListing>{}, 'blue'),
+      ]) {
+        testWidgets(
+          'GivenTheMinimumWindowWithTextAt${given}ItsSize_When${state}AreDrawn_ThenNothingOverflows',
+          (tester) async {
+            await searchAcross(
+              tester,
+              listings: listings,
+              term: term,
+              size: Breakpoint.minimumWindowSize,
+              scale: scale,
+            );
+
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
+    }
   });
 
   group('opening a result (UC-13 main flow step 1)', () {

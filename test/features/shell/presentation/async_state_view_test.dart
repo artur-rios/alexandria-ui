@@ -4,6 +4,7 @@ import 'package:alexandria_ui/core/failures/failure_messages.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
 import 'package:alexandria_ui/core/theme/app_theme.dart';
 import 'package:alexandria_ui/features/shell/presentation/async_state_view.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,8 +22,21 @@ void main() {
     bool withEmptyState = false,
     Locale? locale,
     ThemeMode themeMode = ThemeMode.light,
+    double? height,
   }) async {
     var retries = 0;
+    final view = AsyncStateView<List<String>>(
+      value: value,
+      onRetry: () {
+        retries++;
+        onRetry?.call();
+      },
+      isEmpty: withEmptyState ? (data) => data.isEmpty : null,
+      emptyBuilder: withEmptyState
+          ? (context) => const Text('nothing here')
+          : null,
+      builder: (context, data) => Text(data.join(', ')),
+    );
 
     await tester.pumpWidget(
       MaterialApp(
@@ -36,18 +50,12 @@ void main() {
         ],
         supportedLocales: const [Locale('en'), Locale('pt', 'BR')],
         home: Scaffold(
-          body: AsyncStateView<List<String>>(
-            value: value,
-            onRetry: () {
-              retries++;
-              onRetry?.call();
-            },
-            isEmpty: withEmptyState ? (data) => data.isEmpty : null,
-            emptyBuilder: withEmptyState
-                ? (context) => const Text('nothing here')
-                : null,
-            builder: (context, data) => Text(data.join(', ')),
-          ),
+          body: height == null
+              ? view
+              : Align(
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(height: height, child: view),
+                ),
         ),
       ),
     );
@@ -63,6 +71,63 @@ void main() {
 
       expect(find.byType(ShellLoadingView), findsOneWidget);
       expect(find.byType(ShellFailureView), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'GivenALoadingValue_WhenDrawn_ThenItIsBifrostsLoadingStateUnderTheLoadingLabel',
+    (tester) async {
+      await pump(tester, const AsyncValue.loading());
+
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ShellLoadingView)),
+      );
+      final state = find.descendant(
+        of: find.byType(ShellLoadingView),
+        matching: find.byType(BifrostLoadingState),
+      );
+      expect(state, findsOneWidget);
+      expect(
+        find.ancestor(
+          of: state,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics && widget.properties.label == l10n.loading,
+          ),
+        ),
+        findsOneWidget,
+      );
+      // The indicator a test finds is still there, inside Bifrost's state.
+      expect(
+        find.descendant(
+          of: state,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'GivenAFailure_WhenDrawnInAShortPanel_ThenItScrollsInsteadOfOverflowing',
+    (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await pump(
+        tester,
+        const AsyncValue.error(failure, StackTrace.empty),
+        height: 300,
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(
+        find.ancestor(
+          of: find.byType(FilledButton),
+          matching: find.byType(Scrollable),
+        ),
+        findsOneWidget,
+      );
     },
   );
 
@@ -222,5 +287,88 @@ void main() {
         },
       );
     }
+  });
+
+  // One layout for every failure state: the shell's page, a viewer's and
+  // the video player's (on the black surround, in its foreground).
+  group('the failure layout', () {
+    Future<void> pumpLayout(WidgetTester tester, {Color? foreground}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: ShellFailureLayout(
+              icon: Icons.search_off,
+              message: 'The file is not there.',
+              detail: 'Nothing was changed.',
+              action: TextButton(onPressed: () {}, child: const Text('Act')),
+              foreground: foreground,
+            ),
+          ),
+        ),
+      );
+    }
+
+    Color colourOf(WidgetTester tester, Finder finder) => tester
+        .widget<RichText>(
+          find.descendant(of: finder, matching: find.byType(RichText)).first,
+        )
+        .text
+        .style!
+        .color!;
+
+    testWidgets('GivenTheFailureLayoutOnThePage_WhenDrawn'
+        '_ThenItsIconIsTheErrorColourAt24AndItsWordsTheTextColour', (
+      tester,
+    ) async {
+      await pumpLayout(tester);
+
+      final colours = BifrostColors.of(
+        tester.element(find.byType(ShellFailureLayout)),
+      );
+      final icon = find.byIcon(Icons.search_off);
+      expect(tester.getSize(icon), const Size.square(BifrostSpace.s24));
+      expect(colourOf(tester, icon), colours.error);
+      expect(
+        colourOf(tester, find.text('The file is not there.')),
+        colours.text,
+      );
+      expect(colourOf(tester, find.text('Nothing was changed.')), colours.text);
+      // The icon, the message, the detail and the action, in that order.
+      final tops = [
+        icon,
+        find.text('The file is not there.'),
+        find.text('Nothing was changed.'),
+        find.text('Act'),
+      ].map((finder) => tester.getRect(finder).top).toList();
+      expect(tops, orderedEquals([...tops]..sort()));
+    });
+
+    testWidgets('GivenAForeground_WhenTheFailureLayoutIsDrawn'
+        '_ThenItsIconAndItsWordsTakeIt', (tester) async {
+      const foreground = Color(0xFFF2F2F2);
+      await pumpLayout(tester, foreground: foreground);
+
+      for (final finder in [
+        find.byIcon(Icons.search_off),
+        find.text('The file is not there.'),
+        find.text('Nothing was changed.'),
+      ]) {
+        expect(colourOf(tester, finder), foreground);
+      }
+    });
+
+    testWidgets('GivenAFailedOperation_WhenPresented'
+        '_ThenItsFailureViewIsTheSharedLayout', (tester) async {
+      await pump(tester, const AsyncValue.error(failure, StackTrace.empty));
+
+      expect(
+        find.descendant(
+          of: find.byType(ShellFailureView),
+          matching: find.byType(ShellFailureLayout),
+        ),
+        findsOneWidget,
+      );
+    });
   });
 }

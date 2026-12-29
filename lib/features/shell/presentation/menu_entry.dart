@@ -1,6 +1,5 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../../core/theme/app_spacing.dart';
 
 /// One entry in a menu-bar menu.
 class MenuEntry extends StatelessWidget {
@@ -47,10 +46,10 @@ class MenuGroupHeading extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.sm,
-        AppSpacing.md,
-        AppSpacing.xs,
+        BifrostSpace.s16,
+        BifrostSpace.s8,
+        BifrostSpace.s16,
+        BifrostSpace.s4,
       ),
       child: Text(
         text,

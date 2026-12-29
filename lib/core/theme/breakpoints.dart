@@ -1,3 +1,4 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/widgets.dart';
 
 /// The width thresholds at which the shell changes layout (IR-10, FR-UX-02).
@@ -43,6 +44,17 @@ enum Breakpoint {
   static Breakpoint from(BuildContext context) =>
       of(MediaQuery.sizeOf(context).width);
 
+  /// The window class Bifrost lays a window of [width] out for.
+  ///
+  /// Bifrost's own boundaries with a floor: [BifrostWindowClass.wide] from
+  /// 1440, [BifrostWindowClass.expanded] below it, whatever the width. The
+  /// window is never narrower than [minimumWindowSize]; a surface that is
+  /// (a test's) is drawn as the narrowest window is, as [of] resolves it.
+  static BifrostWindowClass windowClassOf(double width) =>
+      width >= BifrostBreakpoints.wide
+      ? BifrostWindowClass.wide
+      : BifrostWindowClass.expanded;
+
   /// Whether the navigation panel shows labels alongside its icons.
   bool get showsNavigationLabels => this != Breakpoint.compact;
 
@@ -53,4 +65,15 @@ enum Breakpoint {
   /// 1600 pixels laid out exactly as 1280 did, and the enum's third value
   /// changed nothing on screen.
   bool get usesExtendedNavigation => this == Breakpoint.expanded;
+
+  /// The page's inset at this tier: where the page's bar and its content
+  /// start and end inside the page's panel.
+  ///
+  /// [BifrostSpace.s12] at the narrowest, which keeps the listing of the
+  /// minimum window as wide as before the shell floated, and from
+  /// [Breakpoint.medium] up [BifrostSizes.pageInsetExpanded], Bifrost's own
+  /// for these windows.
+  double get pageInset => this == Breakpoint.compact
+      ? BifrostSpace.s12
+      : BifrostSizes.pageInsetExpanded;
 }

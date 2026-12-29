@@ -1,13 +1,15 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/form_dialog_content.dart';
+import '../../shell/presentation/icon_beside_text.dart';
 import '../domain/file_details.dart';
 import '../domain/file_size.dart';
 import '../domain/file_type.dart';
@@ -35,6 +37,9 @@ import 'video_metadata_form.dart';
 /// A dialog over the listing rather than a screen that replaces it: the owner
 /// opened one row of something they were reading, and closing it should put
 /// them back exactly where they were.
+///
+/// Bifrost's dialog, a form's width (Decision 20): its content scrolls inside
+/// the dialog where it is taller than the window.
 class FileDetailsView extends ConsumerWidget {
   /// Creates the view.
   const FileDetailsView({super.key});
@@ -48,7 +53,8 @@ class FileDetailsView extends ConsumerWidget {
     final openFile = ref.read(openFileProvider.notifier);
     openFile.open(uuid);
 
-    return showDialog<void>(
+    // Left by the barrier, by Escape and by Close, as before.
+    return showBifrostDialogRoute<void>(
       context: context,
       builder: (context) => const FileDetailsView(),
     ).whenComplete(openFile.close);
@@ -59,10 +65,9 @@ class FileDetailsView extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final details = ref.watch(fileDetailsControllerProvider);
 
-    return AlertDialog(
-      title: Text(l10n.detailsTitle),
-      content: SizedBox(
-        width: 520,
+    return BifrostDialogLayout(
+      title: l10n.detailsTitle,
+      content: FormDialogContent(
         child: AsyncStateView<FileDetails?>(
           value: details,
           onRetry: () =>
@@ -92,207 +97,217 @@ class _Details extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
 
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _Section(l10n.detailsState),
-          Text(
-            switch ((details.isDeleted, details.isMissing)) {
-              (true, _) => l10n.detailsStateDeleted,
-              (_, true) => l10n.detailsStateMissing,
-              _ => l10n.detailsStateActive,
-            },
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: details.canReachTheFile ? null : theme.colorScheme.error,
+    final state = switch ((details.isDeleted, details.isMissing)) {
+      (true, _) => l10n.detailsStateDeleted,
+      (_, true) => l10n.detailsStateMissing,
+      _ => l10n.detailsStateActive,
+    };
+
+    // The dialog scrolls its content: no scroll view of its own here.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _Section(l10n.detailsState),
+        // A record the owner deleted is a state, not a failure: its icon
+        // beside its words in the text colour. A file that cannot be
+        // reached is said as a failure's line. Either way the icon, not the
+        // colour alone, tells it.
+        if (details.isDeleted)
+          IconBesideText(
+            text: state,
+            icon: Icons.delete_outline,
+            colour: theme.colorScheme.onSurfaceVariant,
+            style: theme.textTheme.bodyMedium,
+          )
+        else if (details.isMissing)
+          IconBesideText.error(state, style: theme.textTheme.bodyMedium)
+        else
+          Text(state, style: theme.textTheme.bodyMedium),
+
+        // AF-02: shown as deleted, with the restore offered here rather than
+        // only in the deleted-items view — the owner is already looking at
+        // the record they want back, and UC-34's controller is what performs
+        // it, so both routes refresh the same listings.
+        if (details.isDeleted) ...[
+          const SizedBox(height: BifrostSpace.s4),
+          Text(l10n.detailsDeletedHint, style: theme.textTheme.bodySmall),
+          const SizedBox(height: BifrostSpace.s8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: () => unawaited(
+                ref
+                    .read(restoreControllerProvider.notifier)
+                    .restore(DeletedRecord.ofFile(details.file)),
+              ),
+              icon: const Icon(Icons.restore_from_trash_outlined),
+              label: Text(l10n.restoreRecord),
             ),
           ),
-
-          // AF-02: shown as deleted, with the restore offered here rather than
-          // only in the deleted-items view — the owner is already looking at
-          // the record they want back, and UC-34's controller is what performs
-          // it, so both routes refresh the same listings.
-          if (details.isDeleted) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(l10n.detailsDeletedHint, style: theme.textTheme.bodySmall),
-            const SizedBox(height: AppSpacing.sm),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                onPressed: () => unawaited(
-                  ref
-                      .read(restoreControllerProvider.notifier)
-                      .restore(DeletedRecord.ofFile(details.file)),
-                ),
-                icon: const Icon(Icons.restore_from_trash_outlined),
-                label: Text(l10n.restoreRecord),
-              ),
-            ),
-          ],
-
-          // AF-03: shown as missing, with the re-scan that might bring it
-          // back — which is UC-07's refresh, and does exist.
-          if (details.isMissing && !details.isDeleted) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(l10n.detailsMissingHint, style: theme.textTheme.bodySmall),
-            const SizedBox(height: AppSpacing.sm),
-            OutlinedButton.icon(
-              onPressed: () =>
-                  ref.read(indexRunsControllerProvider.notifier).startRefresh(),
-              icon: const Icon(Icons.autorenew),
-              label: Text(l10n.detailsRescan),
-            ),
-          ],
-
-          const SizedBox(height: AppSpacing.md),
-          _Section(l10n.detailsPath),
-          SelectableText(details.file.path, style: theme.textTheme.bodySmall),
-
-          const SizedBox(height: AppSpacing.md),
-          _Section(l10n.detailsFileSection),
-          _FileFacts(file: details.file),
-
-          const SizedBox(height: AppSpacing.md),
-          _Section(l10n.detailsMetadata),
-          _Metadata(details: details),
-
-          // Every action the file's type allows, flowing rather than stacked
-          // (UC-13 main flow step 4). One full-width button per row put a
-          // video's seven actions well past the bottom of a 520-wide dialog,
-          // so reaching Play meant scrolling a column of buttons. The one
-          // action deliberately kept out of this group is purge-on-disk, which
-          // FR-LC-06 requires be set apart and last.
-          const SizedBox(height: AppSpacing.md),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: [
-              // UC-19 main flow step 1: opening the file comes first, because
-              // it is what the owner most often came here to do.
-              //
-              // AF-03 disables it for a record whose file the last scan could
-              // not find — there is nothing to decode.
-              if (details.file.type == FileType.video && !details.isDeleted)
-                FilledButton.icon(
-                  onPressed: details.canReachTheFile
-                      ? () => VideoPlayerScreen.show(context, ref, details.file)
-                      : null,
-                  icon: const Icon(Icons.play_arrow),
-                  label: Text(l10n.videoPlay),
-                ),
-              // A track plays in the player bar, on its own: the details are
-              // not a list to play through.
-              if (details.file.type == FileType.audio && !details.isDeleted)
-                FilledButton.icon(
-                  onPressed: details.canReachTheFile
-                      ? () => ref
-                            .read(audioPlaybackControllerProvider.notifier)
-                            .play(details.file, [details.file])
-                      : null,
-                  icon: const Icon(Icons.play_arrow),
-                  label: Text(l10n.videoPlay),
-                ),
-
-              // UC-15 and UC-16 main flow step 1. Offered for video and audio,
-              // the types there is a form for, and not for a deleted record,
-              // which the core refuses to edit until it is restored. The
-              // remaining editable subtypes — document, comic, image — have no
-              // use case in the backlog, so they are deliberately absent
-              // rather than pending.
-              if (details.isDeleted ? null : _metadataFormFor(details.file.type)
-                  case final openForm?)
-                OutlinedButton.icon(
-                  onPressed: () => openForm(context, ref, details),
-                  icon: const Icon(Icons.edit_outlined),
-                  label: Text(l10n.detailsEditMetadata),
-                ),
-
-              // UC-17 main flow step 1. Every type can be renamed, because the
-              // name is the file's and not its subtype's — but not a deleted
-              // record, which the core refuses to touch until it is restored.
-              // AF-03: renaming reaches the file on disk.
-              if (!details.isDeleted)
-                OutlinedButton.icon(
-                  onPressed: details.canReachTheFile
-                      ? () => RenameFileDialog.show(context, ref, details.file)
-                      : null,
-                  icon: const Icon(Icons.drive_file_rename_outline),
-                  label: Text(l10n.renameOpen),
-                ),
-
-              // UC-18 main flow step 1. Text and Markdown files are the ones
-              // the core will read and write content for; every other type's
-              // content is bytes this application does not edit (BR-06,
-              // BR-09). AF-03: the editor reads the file's content.
-              if (details.file.type == FileType.text && !details.isDeleted)
-                OutlinedButton.icon(
-                  onPressed: details.canReachTheFile
-                      ? () => TextEditorScreen.show(context, ref, details.file)
-                      : null,
-                  icon: const Icon(Icons.edit_note_outlined),
-                  label: Text(l10n.editorOpen),
-                ),
-
-              // UC-29 and UC-31 main flow step 3: a video, a book, or a comic
-              // can be tracked from its own detail view. Each is offered for
-              // its own types and for nothing else, which is what those use
-              // cases' AF-02 asks for.
-              if (details.file.type == FileType.video && !details.isDeleted)
-                AddToWatchlistButton(file: details.file),
-              if ((details.file.type == FileType.document ||
-                      details.file.type == FileType.comic) &&
-                  !details.isDeleted)
-                AddToReadingListButton(file: details.file),
-
-              // UC-33 main flow step 1: a record already deleted has nothing
-              // to delete, which is why this is offered for an active one
-              // only. Last in the group, because it is the one action here
-              // that takes the file out of the library.
-              if (!details.isDeleted) DeleteFileButton(file: details.file),
-            ],
-          ),
-
-          const DeletionNoticeBar(),
-
-          const SizedBox(height: AppSpacing.lg),
-          // UC-22 main flow steps 1 and 2: the viewer is resolved from the
-          // registry keyed by type (FR-VW-01), so a type gains an Open action
-          // by being registered and nothing here changes for it.
-          //
-          // AF-04 / FR-VW-08: a type with no viewer says so and keeps every
-          // other action, rather than offering an Open that would do nothing.
-          if (ref.watch(viewerRegistryProvider).viewerFor(details.file.type)
-              case final viewer?)
-            FilledButton.icon(
-              // AF-03: every viewer reads the file's bytes.
-              onPressed: details.canReachTheFile
-                  ? () => openViewer(
-                      context,
-                      ref,
-                      viewer,
-                      details.file,
-                      shown: filesShownInTheOpenFolder(ref),
-                    )
-                  : null,
-              icon: const Icon(Icons.open_in_full),
-              label: Text(l10n.viewerOpen),
-            )
-          else
-            Text(
-              l10n.detailsNoViewer,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-
-          // UC-36: last, folded away, and below everything else — FR-LC-06
-          // asks for an action that is never the default and never one
-          // interaction from a listing row.
-          const SizedBox(height: AppSpacing.lg),
-          PurgeOnDiskSection(file: details.file),
         ],
-      ),
+
+        // AF-03: shown as missing, with the re-scan that might bring it
+        // back — which is UC-07's refresh, and does exist.
+        if (details.isMissing && !details.isDeleted) ...[
+          const SizedBox(height: BifrostSpace.s4),
+          Text(l10n.detailsMissingHint, style: theme.textTheme.bodySmall),
+          const SizedBox(height: BifrostSpace.s8),
+          OutlinedButton.icon(
+            onPressed: () =>
+                ref.read(indexRunsControllerProvider.notifier).startRefresh(),
+            icon: const Icon(Icons.autorenew),
+            label: Text(l10n.detailsRescan),
+          ),
+        ],
+
+        const SizedBox(height: BifrostSpace.s16),
+        _Section(l10n.detailsPath),
+        SelectableText(details.file.path, style: theme.textTheme.bodySmall),
+
+        const SizedBox(height: BifrostSpace.s16),
+        _Section(l10n.detailsFileSection),
+        _FileFacts(file: details.file),
+
+        const SizedBox(height: BifrostSpace.s16),
+        _Section(l10n.detailsMetadata),
+        _Metadata(details: details),
+
+        // Every action the file's type allows, flowing rather than stacked
+        // (UC-13 main flow step 4). One full-width button per row put a
+        // video's seven actions well past the bottom of the dialog,
+        // so reaching Play meant scrolling a column of buttons. The one
+        // action deliberately kept out of this group is purge-on-disk, which
+        // FR-LC-06 requires be set apart and last.
+        const SizedBox(height: BifrostSpace.s16),
+        Wrap(
+          spacing: BifrostSpace.s8,
+          runSpacing: BifrostSpace.s8,
+          children: [
+            // UC-19 main flow step 1: opening the file comes first, because
+            // it is what the owner most often came here to do.
+            //
+            // AF-03 disables it for a record whose file the last scan could
+            // not find — there is nothing to decode.
+            if (details.file.type == FileType.video && !details.isDeleted)
+              FilledButton.icon(
+                onPressed: details.canReachTheFile
+                    ? () => VideoPlayerScreen.show(context, ref, details.file)
+                    : null,
+                icon: const Icon(Icons.play_arrow),
+                label: Text(l10n.videoPlay),
+              ),
+            // A track plays in the player bar, on its own: the details are
+            // not a list to play through.
+            if (details.file.type == FileType.audio && !details.isDeleted)
+              FilledButton.icon(
+                onPressed: details.canReachTheFile
+                    ? () => ref
+                          .read(audioPlaybackControllerProvider.notifier)
+                          .play(details.file, [details.file])
+                    : null,
+                icon: const Icon(Icons.play_arrow),
+                label: Text(l10n.videoPlay),
+              ),
+
+            // UC-15 and UC-16 main flow step 1. Offered for video and audio,
+            // the types there is a form for, and not for a deleted record,
+            // which the core refuses to edit until it is restored. The
+            // remaining editable subtypes — document, comic, image — have no
+            // use case in the backlog, so they are deliberately absent
+            // rather than pending.
+            if (details.isDeleted ? null : _metadataFormFor(details.file.type)
+                case final openForm?)
+              OutlinedButton.icon(
+                onPressed: () => openForm(context, ref, details),
+                icon: const Icon(Icons.edit_outlined),
+                label: Text(l10n.detailsEditMetadata),
+              ),
+
+            // UC-17 main flow step 1. Every type can be renamed, because the
+            // name is the file's and not its subtype's — but not a deleted
+            // record, which the core refuses to touch until it is restored.
+            // AF-03: renaming reaches the file on disk.
+            if (!details.isDeleted)
+              OutlinedButton.icon(
+                onPressed: details.canReachTheFile
+                    ? () => RenameFileDialog.show(context, ref, details.file)
+                    : null,
+                icon: const Icon(Icons.drive_file_rename_outline),
+                label: Text(l10n.renameOpen),
+              ),
+
+            // UC-18 main flow step 1. Text and Markdown files are the ones
+            // the core will read and write content for; every other type's
+            // content is bytes this application does not edit (BR-06,
+            // BR-09). AF-03: the editor reads the file's content.
+            if (details.file.type == FileType.text && !details.isDeleted)
+              OutlinedButton.icon(
+                onPressed: details.canReachTheFile
+                    ? () => TextEditorScreen.show(context, ref, details.file)
+                    : null,
+                icon: const Icon(Icons.edit_note_outlined),
+                label: Text(l10n.editorOpen),
+              ),
+
+            // UC-29 and UC-31 main flow step 3: a video, a book, or a comic
+            // can be tracked from its own detail view. Each is offered for
+            // its own types and for nothing else, which is what those use
+            // cases' AF-02 asks for.
+            if (details.file.type == FileType.video && !details.isDeleted)
+              AddToWatchlistButton(file: details.file),
+            if ((details.file.type == FileType.document ||
+                    details.file.type == FileType.comic) &&
+                !details.isDeleted)
+              AddToReadingListButton(file: details.file),
+
+            // UC-33 main flow step 1: a record already deleted has nothing
+            // to delete, which is why this is offered for an active one
+            // only. Last in the group, because it is the one action here
+            // that takes the file out of the library.
+            if (!details.isDeleted) DeleteFileButton(file: details.file),
+          ],
+        ),
+
+        const DeletionNoticeBar(),
+
+        const SizedBox(height: BifrostSpace.s24),
+        // UC-22 main flow steps 1 and 2: the viewer is resolved from the
+        // registry keyed by type (FR-VW-01), so a type gains an Open action
+        // by being registered and nothing here changes for it.
+        //
+        // AF-04 / FR-VW-08: a type with no viewer says so and keeps every
+        // other action, rather than offering an Open that would do nothing.
+        if (ref.watch(viewerRegistryProvider).viewerFor(details.file.type)
+            case final viewer?)
+          FilledButton.icon(
+            // AF-03: every viewer reads the file's bytes.
+            onPressed: details.canReachTheFile
+                ? () => openViewer(
+                    context,
+                    ref,
+                    viewer,
+                    details.file,
+                    shown: filesShownInTheOpenFolder(ref),
+                  )
+                : null,
+            icon: const Icon(Icons.open_in_full),
+            label: Text(l10n.viewerOpen),
+          )
+        else
+          Text(
+            l10n.detailsNoViewer,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+
+        // UC-36: last, folded away, and below everything else — FR-LC-06
+        // asks for an action that is never the default and never one
+        // interaction from a listing row.
+        const SizedBox(height: BifrostSpace.s24),
+        PurgeOnDiskSection(file: details.file),
+      ],
     );
   }
 }
@@ -394,6 +409,10 @@ class _FileFacts extends StatelessWidget {
 class _LabelValueRows extends StatelessWidget {
   const _LabelValueRows({required this.rows});
 
+  /// How wide the labels' column is: the values start at one place, and a
+  /// long value wraps beside its label.
+  static const double labelWidth = 140;
+
   final List<(String, String)> rows;
 
   @override
@@ -405,12 +424,12 @@ class _LabelValueRows extends StatelessWidget {
       children: [
         for (final (label, value) in rows)
           Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+            padding: const EdgeInsets.only(bottom: BifrostSpace.s4),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                  width: 140,
+                  width: labelWidth,
                   child: Text(label, style: theme.textTheme.bodySmall),
                 ),
                 Expanded(child: Text(value, style: theme.textTheme.bodyMedium)),
@@ -429,7 +448,7 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+    padding: const EdgeInsets.only(bottom: BifrostSpace.s4),
     child: Text(text, style: Theme.of(context).textTheme.labelLarge),
   );
 }
@@ -599,7 +618,10 @@ Future<void> showFileNotFound(BuildContext context, WidgetRef ref) async {
   // gone, and the owner is going back to them.
   ref.invalidate(libraryTreeControllerProvider);
 
-  await showDialog<void>(
+  // An AlertDialog drawn by the theme, not Bifrost's layout, which requires
+  // a title this notice has never had (Decision 20); opened through
+  // Bifrost's route as every other dialog, and left as before.
+  await showBifrostDialogRoute<void>(
     context: context,
     builder: (context) => AlertDialog(
       content: Text(l10n.detailsNotFound),

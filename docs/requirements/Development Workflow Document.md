@@ -147,8 +147,9 @@ Two obligations apply to every commit, not to a cleanup pass at the end:
 
 - Every user-visible string goes through the localization catalog, complete in
   both supported languages.
-- Every color, spacing value, and text style comes from the theme, and each new
-  screen is checked in both themes and across the breakpoints as it is built.
+- Every color and text style comes from the theme and every spacing value from
+  the design system's tokens, and each new screen is checked in both themes and
+  across the breakpoints as it is built.
 
 All commits go on the branch.
 

@@ -1,19 +1,27 @@
+import 'dart:async';
+
 import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/failures/core_status.dart';
 import 'package:alexandria_ui/core/failures/failure.dart';
 import 'package:alexandria_ui/core/theme/breakpoints.dart';
 import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/libraries/domain/library_gateway.dart';
+import 'package:alexandria_ui/features/playback/presentation/player_bar.dart';
 import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
+import 'package:alexandria_ui/features/shell/presentation/background_activity_strip.dart';
+import 'package:alexandria_ui/features/shell/presentation/brand.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_navigation_panel.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../support/busy_shell.dart';
 import '../../../support/fake_folder_picker.dart';
 import '../../../support/fake_library_gateway.dart';
+import '../../../support/in_memory_settings_store.dart';
 import '../../../support/shell_harness.dart';
 
 /// The left menu (FR-UX-01, FR-UX-02, spec §3), and the bar's two menus
@@ -63,6 +71,17 @@ void main() {
       expect(find.text('Review'), findsOneWidget);
       expect(find.text('Watchlists'), findsOneWidget);
     });
+  });
+
+  group('the menu\'s widths (Decision 2)', () {
+    test(
+      'GivenEachTier_WhenTheMenusWidthIsAskedFor_ThenItIs80Then96Then256',
+      () {
+        expect(ShellNavigationPanel.widthFor(Breakpoint.compact), 80);
+        expect(ShellNavigationPanel.widthFor(Breakpoint.medium), 96);
+        expect(ShellNavigationPanel.widthFor(Breakpoint.expanded), 256);
+      },
+    );
   });
 
   group('the libraries in the left menu (spec §3)', () {
@@ -538,6 +557,301 @@ void main() {
       );
     });
 
+    group('drawn as Bifrost draws a destination (Decision 23)', () {
+      /// The colour the glyph of [icon] is drawn in.
+      Color? glyphColour(WidgetTester tester, IconData icon) => tester
+          .widget<RichText>(
+            find.descendant(
+              of: find.descendant(of: panel(), matching: find.byIcon(icon)),
+              matching: find.byType(RichText),
+            ),
+          )
+          .text
+          .style
+          ?.color;
+
+      testWidgets(
+        'GivenTheWideMenu_WhenAnEntryIsSelected_ThenItIsDrawnAsBifrostsSidebarDrawsOne',
+        (tester) async {
+          final semantics = tester.ensureSemantics();
+          await open(tester, [
+            library('Course'),
+          ], surfaceSize: const Size(1700, 1000));
+          final rail = NavigationRailTheme.of(tester.element(panel()));
+
+          // The fill of the selected entry: the rail's indicator, drawn
+          // navItem high inside the entry's one 48 px target.
+          final fills = find.descendant(
+            of: panel(),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Ink &&
+                  widget.decoration is ShapeDecoration &&
+                  (widget.decoration! as ShapeDecoration).color ==
+                      rail.indicatorColor,
+            ),
+          );
+          expect(fills, findsOneWidget);
+          final fill = tester.widget<Ink>(fills);
+          expect(
+            (fill.decoration! as ShapeDecoration).shape,
+            rail.indicatorShape,
+          );
+          expect(tester.getSize(fills).height, BifrostSizes.navItem);
+          expect(
+            tester.getRect(fills).contains(tester.getCenter(entry('Home'))),
+            isTrue,
+            reason: 'Home, selected, is drawn on the fill',
+          );
+          final target = find
+              .ancestor(of: fills, matching: find.byType(InkWell))
+              .first;
+          expect(tester.getSize(target).height, BifrostSizes.minTarget);
+
+          // The icon and the label in the rail's styles.
+          expect(
+            glyphColour(tester, Icons.home),
+            rail.selectedIconTheme?.color,
+          );
+          expect(
+            glyphColour(tester, Icons.bookmark_outline),
+            rail.unselectedIconTheme?.color,
+          );
+          expect(
+            tester.widget<Text>(entry('Home')).style,
+            rail.selectedLabelTextStyle,
+          );
+          expect(
+            tester.widget<Text>(entry('Bookmarks')).style,
+            rail.unselectedLabelTextStyle,
+          );
+
+          // One button for a screen reader, which says it is selected.
+          expect(
+            tester.getSemantics(entry('Home')),
+            isSemantics(isButton: true, isSelected: true),
+          );
+          semantics.dispose();
+        },
+      );
+
+      for (final (tier, size) in [
+        ('Icons', Breakpoint.minimumWindowSize),
+        ('Labelled', const Size(1280, 900)),
+      ]) {
+        testWidgets(
+          'GivenThe${tier}Tier_WhenAnEntryIsSelected_ThenItsIndicatorIsTheRails',
+          (tester) async {
+            await open(tester, [library('Course')], surfaceSize: size);
+            final rail = NavigationRailTheme.of(tester.element(panel()));
+
+            final indicators = find.descendant(
+              of: panel(),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is Ink &&
+                    widget.decoration is ShapeDecoration &&
+                    (widget.decoration! as ShapeDecoration).color ==
+                        rail.indicatorColor,
+              ),
+            );
+            expect(indicators, findsOneWidget);
+            expect(
+              (tester.widget<Ink>(indicators).decoration! as ShapeDecoration)
+                  .shape,
+              rail.indicatorShape,
+            );
+            expect(tester.getSize(indicators), const Size(56, 32));
+            expect(
+              glyphColour(tester, Icons.home),
+              rail.selectedIconTheme?.color,
+            );
+            expect(
+              glyphColour(tester, Icons.bookmark_outline),
+              rail.unselectedIconTheme?.color,
+            );
+          },
+        );
+      }
+
+      testWidgets(
+        'GivenAPinnedLibrary_WhenItsEntryIsDrawn_ThenThePinBadgeTakesTheThemesBadgeColours',
+        (tester) async {
+          await open(tester, [library('Course', pinned: true)]);
+          final badge = Theme.of(tester.element(panel())).badgeTheme;
+
+          final drawn = find.descendant(
+            of: find.descendant(of: panel(), matching: find.byType(Badge)),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is DecoratedBox &&
+                  widget.decoration is ShapeDecoration &&
+                  (widget.decoration as ShapeDecoration).color != null,
+            ),
+          );
+          expect(drawn, findsWidgets);
+          for (final box in tester.widgetList<DecoratedBox>(drawn)) {
+            expect(
+              (box.decoration as ShapeDecoration).color,
+              badge.backgroundColor,
+            );
+          }
+          expect(glyphColour(tester, Icons.push_pin), badge.textColor);
+        },
+      );
+
+      // FR-UX-11: an owner on the keyboard sees which entry Tab reached.
+      testWidgets(
+        'GivenTheKeyboardsFocusOnAnEntry_WhenTheMenuIsDrawn_ThenThatEntryAloneShowsTheThemesFocusOverlay',
+        (tester) async {
+          // As the keyboard shows it, whatever input came before.
+          FocusManager.instance.highlightStrategy =
+              FocusHighlightStrategy.alwaysTraditional;
+          addTearDown(
+            () => FocusManager.instance.highlightStrategy =
+                FocusHighlightStrategy.automatic,
+          );
+          await open(tester, [library('Course'), library('Films')]);
+          final overlay = Theme.of(tester.element(panel())).focusColor;
+          expect(overlay.a, greaterThan(0), reason: 'an overlay that shows');
+
+          /// The surface an entry's ink, its focus overlay among it, is
+          /// painted on.
+          RenderObject surfaceOf(String label) =>
+              Material.of(tester.element(entry(label))) as RenderObject;
+
+          expect(surfaceOf('Course'), isNot(paints..rect(color: overlay)));
+
+          Focus.of(tester.element(entry('Course'))).requestFocus();
+          await tester.pumpAndSettle();
+
+          expect(surfaceOf('Course'), paints..rect(color: overlay));
+          expect(surfaceOf('Films'), isNot(paints..rect(color: overlay)));
+        },
+      );
+    });
+
+    group('a toast for a change that was not saved (Decision 18)', () {
+      testWidgets(
+        'GivenTheFooterShowing_WhenAPinCannotBeSaved_ThenTheToastFloatsAboveTheFooter',
+        (tester) async {
+          final gateway = FakeLibraryGateway(libraries: [library('Course')])
+            ..writeOutcomes.add(
+              const LibraryWrite.failed(
+                failure: Failure.unexpected(
+                  family: CoreStatusFamily.library,
+                  code: 9,
+                ),
+              ),
+            );
+          final container = await tester.pumpShell(
+            surfaceSize: const Size(1280, 900),
+            settings: InMemorySettingsStore(rechecksAtStartup: false),
+            extraOverrides: [
+              ...busyShellOverrides(),
+              libraryGatewayProvider.overrideWithValue(gateway),
+            ],
+          );
+          // The footer at its tallest: the player bar and the strip both
+          // show.
+          await tester.playATrack(container);
+          await tester.startARun(container);
+          final footer = find
+              .ancestor(
+                of: find.byType(PlayerBar),
+                matching: find.byType(BifrostPanel),
+              )
+              .first;
+          expect(
+            find.descendant(
+              of: footer,
+              matching: find.byType(BackgroundActivityStrip),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            tester.getSize(find.byType(BackgroundActivityStrip)).height,
+            BackgroundActivityStrip.expandedHeight,
+          );
+
+          await openContextMenu(tester, 'Course');
+          await tester.tap(find.text('Pin'));
+          await tester.pumpAndSettle();
+
+          // What is drawn: the snack bar's own surface, inside the room the
+          // SnackBar widget lays out across the window.
+          final toast = find
+              .descendant(
+                of: find.byType(SnackBar),
+                matching: find.byType(Material),
+              )
+              .first;
+          expect(
+            find.descendant(
+              of: toast,
+              matching: find.text('The change could not be saved.'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            tester.getRect(toast).bottom,
+            lessThanOrEqualTo(tester.getRect(footer).top),
+          );
+          expect(
+            tester.getSize(toast).width,
+            lessThanOrEqualTo(BifrostSizes.dialogMax),
+          );
+
+          container.dispose();
+        },
+      );
+
+      testWidgets(
+        'GivenTheEntryThatAskedIsGone_WhenTheChangeFails_ThenTheToastStillShows',
+        (tester) async {
+          final gateway = _HeldWrites(
+            libraries: [
+              library('Course', uuid: 'lib-1'),
+              library('Films'),
+            ],
+          );
+          final container = await tester.pumpShell(
+            surfaceSize: const Size(1280, 900),
+            extraOverrides: [libraryGatewayProvider.overrideWithValue(gateway)],
+          );
+
+          await openContextMenu(tester, 'Course');
+          await tester.tap(find.text('Pin'));
+          await tester.pumpAndSettle();
+
+          // Gone from the menu while the core still answers.
+          gateway.libraries.removeWhere((each) => each.uuid == 'lib-1');
+          await container.read(librariesControllerProvider.notifier).reload();
+          await tester.pumpAndSettle();
+          expect(entry('Course'), findsNothing);
+
+          gateway.answer(
+            const LibraryWrite.failed(
+              failure: Failure.unexpected(
+                family: CoreStatusFamily.library,
+                code: 9,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.descendant(
+              of: find.byType(SnackBar),
+              matching: find.text('The change could not be saved.'),
+            ),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    });
+
     group('a name too long to draw whole', () {
       for (final (tier, size) in [
         ('Labelled', const Size(Breakpoint.mediumMinWidth, 900)),
@@ -621,6 +935,68 @@ void main() {
           expect(tester.takeException(), isNull);
         },
       );
+
+      testWidgets(
+        'GivenFortyLibrariesAtTheMinimumWindow_WhenTheMenuIsScrolled_ThenTheBrandStaysAtItsHead',
+        (tester) async {
+          await open(tester, [
+            for (var n = 1; n <= 40; n++)
+              library(
+                'Library ${n.toString().padLeft(2, '0')}',
+                uuid: 'lib-$n',
+              ),
+          ], surfaceSize: Breakpoint.minimumWindowSize);
+          final brand = find.byType(AlexandriaBrand);
+          final menu = find
+              .ancestor(of: panel(), matching: find.byType(BifrostPanel))
+              .first;
+          final before = tester.getRect(brand);
+          expect(before.top, tester.getRect(menu).top + BifrostSpace.s8);
+          expect(
+            find.descendant(
+              of: find.descendant(of: menu, matching: find.byType(Scrollable)),
+              matching: brand,
+            ),
+            findsNothing,
+            reason: 'the brand does not scroll with the entries',
+          );
+
+          await tester.scrollUntilVisible(
+            find.byTooltip('Library 40'),
+            200,
+            scrollable: find.descendant(
+              of: panel(),
+              matching: find.byType(Scrollable),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.getRect(brand), before);
+          expect(
+            tester.getRect(find.byTooltip('Home')).top,
+            lessThan(before.bottom),
+            reason: 'the entries scrolled up under the brand',
+          );
+        },
+      );
     });
   });
+}
+
+/// A gateway whose pin and favourite changes wait for the test to answer
+/// them: the entry that asked can be gone by then.
+class _HeldWrites extends FakeLibraryGateway {
+  _HeldWrites({super.libraries});
+
+  final Completer<LibraryWrite> _held = Completer<LibraryWrite>();
+
+  /// Answers the change being held with [outcome].
+  void answer(LibraryWrite outcome) => _held.complete(outcome);
+
+  @override
+  Future<LibraryWrite> setPinned({required String uuid, required bool pinned}) {
+    pinnedCalls.add((uuid: uuid, pinned: pinned));
+
+    return _held.future;
+  }
 }

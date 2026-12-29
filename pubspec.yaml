@@ -25,6 +25,16 @@ dependencies:
   # that still draw with the SDK's copy are bridged in `lib/app.dart`.
   material_ui: ^1.11.0
 
+  # The design system of the platform's apps: the theme, the tokens every
+  # colour, spacing and radius comes from, the shared widgets and the fonts
+  # (Geist and JetBrains Mono, bundled in the package). From its public
+  # GitHub mirror, which a CI container can fetch without a credential.
+  bifrost_ui:
+    git:
+      url: https://github.com/artur-rios/bifrost.git
+      path: packages/bifrost_ui
+      ref: 0.3.0
+
   # Composition root and state management (IR-07).
   flutter_riverpod: ^3.5.0
 
@@ -167,6 +177,9 @@ flutter:
   uses-material-design: true
   generate: true
 
+  assets:
+    - assets/brand/mark.png
+
 # IR-16: the MSIX package. Produced unsigned — code signing needs a certificate
 # the project does not hold, deferred in Operations & Infrastructure §7.2.
 msix_config:
@@ -181,7 +194,7 @@ msix_config:
   # from this one square master by the packager. Named explicitly rather
   # than left out: with no logo the packager falls back to Flutter's own
   # icon, which is how a released MSIX ended up badged with somebody else's
-  # logo. Drawn by tools/make-icons.py, along with the .ico and the Linux
-  # PNG — one drawing, three exports.
+  # logo. Copied from Bifrost's rendered logo set (logos/alexandria/dist),
+  # along with the .ico and the Linux PNG — one drawing, three exports.
   logo_path: packaging/windows/app_icon.png
   install_certificate: false

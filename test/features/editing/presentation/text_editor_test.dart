@@ -5,6 +5,7 @@ import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/features/shell/domain/app_activity.dart';
 import 'package:alexandria_ui/core/failures/core_status.dart';
 import 'package:alexandria_ui/core/failures/failure.dart';
+import 'package:alexandria_ui/core/failures/failure_messages.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
@@ -12,7 +13,10 @@ import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/catalog/presentation/file_details_view.dart';
 import 'package:alexandria_ui/features/editing/domain/text_content_gateway.dart';
 import 'package:alexandria_ui/features/editing/presentation/text_editor_screen.dart';
+import 'package:alexandria_ui/features/shell/presentation/async_state_view.dart';
+import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,10 +24,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_text_content_gateway.dart';
 import '../../../support/shell_harness.dart';
 import '../../../support/file_row.dart';
+import '../../../support/viewer_checks.dart';
 
 /// Editing a Markdown or text file (UC-18, FR-ME-06 … FR-ME-10).
 void main() {
@@ -56,7 +62,9 @@ void main() {
     Locale? locale,
     ThemeMode themeMode = ThemeMode.light,
     Size surfaceSize = const Size(1440, 1000),
+    FakeTextContentGateway? gateway,
     bool openIt = true,
+    bool settle = true,
   }) async {
     final loaded = details ?? aNote();
     final catalog = FakeCatalogGateway(
@@ -66,7 +74,7 @@ void main() {
     );
     catalog.details[uuid] = FileDetailsOutcome.read(details: loaded);
 
-    final content = FakeTextContentGateway()
+    final content = (gateway ?? FakeTextContentGateway())
       ..writeOutcomes.addAll(writeOutcomes)
       ..readOutcomes.addAll(readOutcomes);
 
@@ -85,8 +93,16 @@ void main() {
     await tester.pumpAndSettle();
 
     if (openIt && !loaded.isDeleted) {
-      await tester.tap(find.byIcon(Icons.edit_note_outlined));
+      // Below the details' fold in a small window with large text.
+      await tester.ensureVisible(find.byIcon(Icons.edit_note_outlined));
       await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.edit_note_outlined));
+      if (settle) {
+        await tester.pumpAndSettle();
+      } else {
+        // An editor still reading shows a spinner, which never settles.
+        await tester.pump();
+      }
     }
 
     return (container, content, catalog);
@@ -683,4 +699,533 @@ void main() {
       );
     }
   });
+
+  group('drawn from Bifrost', () {
+    /// Why the disk refused a write (AF-03).
+    const writeRefused = Failure.disk(
+      family: CoreStatusFamily.file,
+      code: FILE_ERR_DISK,
+    );
+
+    /// What the disk answers when it refuses a write.
+    const diskFailure = TextContentWrite.failed(failure: writeRefused);
+
+    /// What the core answers when the record is gone (AF-04).
+    const gone = TextContentWrite.failed(
+      failure: Failure.notFound(
+        family: CoreStatusFamily.file,
+        code: FILE_ERR_NOT_FOUND,
+      ),
+    );
+
+    Finder inEditor(Finder finder) =>
+        find.descendant(of: find.byType(TextEditorScreen), matching: finder);
+
+    /// The colour the label of the button of [type] saying [label] is drawn
+    /// in.
+    Color labelOf(WidgetTester tester, Type type, String label) =>
+        tester.wordsColourOf(
+          find.descendant(
+            of: inEditor(find.widgetWithText(type, label)),
+            matching: find.text(label),
+          ),
+        );
+
+    /// The colour the button of [type] saying [label] is filled with.
+    Color? fillOf(WidgetTester tester, Type type, String label) => tester
+        .widget<Material>(
+          find
+              .descendant(
+                of: inEditor(find.widgetWithText(type, label)),
+                matching: find.byType(Material),
+              )
+              .first,
+        )
+        .color;
+
+    BifrostColors colours(WidgetTester tester) =>
+        BifrostColors.of(tester.element(find.byType(TextEditorScreen)));
+
+    /// Opens the editor with the leaving question asked.
+    Future<void> leaveUnsaved(WidgetTester tester, {Size? size}) async {
+      await openEditor(tester, surfaceSize: size ?? const Size(1440, 1000));
+      await type(tester, '# Changed');
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+    }
+
+    /// Opens the editor with the changed-on-disk question asked.
+    Future<void> changedOnDisk(WidgetTester tester, {Size? size}) async {
+      final (_, _, catalog) = await openEditor(
+        tester,
+        surfaceSize: size ?? const Size(1440, 1000),
+      );
+      catalog.details[uuid] = FileDetailsOutcome.read(
+        details: aNote(sizeBytes: 340),
+      );
+      await type(tester, '# Mine');
+      await save(tester);
+    }
+
+    // The source's text and the preview's content start and end on the page
+    // inset, as the bar's close glyph and the banners do: at the window's
+    // edges, and on both sides of the divider when the panes stand side by
+    // side.
+    for (final (width, split) in [
+      (1024.0, 'Stacked'),
+      (1440.0, 'SideBySide'),
+    ]) {
+      testWidgets('GivenTheEditorInAWindow${width.toInt()}Wide_WhenDrawn'
+          '_ThenItsPanes${split}StartAndEndOnThePageInset', (tester) async {
+        await openEditor(tester, surfaceSize: Size(width, 900));
+
+        final inset = tester
+            .element(find.byType(TextEditorScreen))
+            .bifrostPageInset;
+        final closeGlyph = tester.getRect(
+          inEditor(
+            find.descendant(
+              of: find.byType(AppBar),
+              matching: find.byIcon(Icons.close),
+            ),
+          ),
+        );
+        final text = tester.getRect(
+          find.descendant(of: editorField, matching: find.byType(EditableText)),
+        );
+        // A block of the preview spans its content's width.
+        final preview = tester.getRect(
+          inEditor(
+            find.descendant(
+              of: find.byType(Markdown),
+              matching: find.byType(Wrap),
+            ),
+          ).first,
+        );
+
+        expect(text.left, closeGlyph.left, reason: "the source's text");
+        expect(text.left, inset);
+        expect(preview.right, width - inset, reason: "the preview's end");
+        if (split == 'Stacked') {
+          expect(preview.left, inset, reason: "the preview's start");
+          expect(text.right, width - inset, reason: "the source's end");
+        } else {
+          final divider = tester.getRect(
+            inEditor(find.byType(VerticalDivider)),
+          );
+          expect(text.right, divider.left - inset, reason: "the source's end");
+          expect(
+            preview.left,
+            divider.right + inset,
+            reason: "the preview's start",
+          );
+        }
+      });
+    }
+
+    testWidgets('GivenTheEditor_WhenDrawn_ThenItsSourceIsSetInBifrostsMono', (
+      tester,
+    ) async {
+      await openEditor(tester);
+
+      final style = tester
+          .widget<EditableText>(
+            find.descendant(
+              of: editorField,
+              matching: find.byType(EditableText),
+            ),
+          )
+          .style;
+      expect(style.fontFamily, BifrostTextStyles.mono.fontFamily);
+      expect(style.fontSize, BifrostTextStyles.mono.fontSize);
+      expect(style.height, BifrostTextStyles.mono.height);
+      expect(style.color, colours(tester).text);
+    });
+
+    // The source pane is the page's content, not a field in a form: it
+    // draws no outline, focused or not, enabled or not.
+    testWidgets(
+      'GivenTheEditorsSourceFocused_WhenDrawn_ThenThePaneDrawsNoOutlineInAnyState',
+      (tester) async {
+        await openEditor(tester);
+
+        expect(
+          tester
+              .widget<EditableText>(
+                find.descendant(
+                  of: editorField,
+                  matching: find.byType(EditableText),
+                ),
+              )
+              .focusNode
+              .hasFocus,
+          isTrue,
+          reason: 'the source is focused when the editor opens',
+        );
+        final decoration = tester
+            .widget<InputDecorator>(
+              find.descendant(
+                of: editorField,
+                matching: find.byType(InputDecorator),
+              ),
+            )
+            .decoration;
+        for (final (state, border) in [
+          ('border', decoration.border),
+          ('enabled', decoration.enabledBorder),
+          ('focused', decoration.focusedBorder),
+          ('disabled', decoration.disabledBorder),
+          ('error', decoration.errorBorder),
+          ('focused error', decoration.focusedErrorBorder),
+        ]) {
+          expect(border, InputBorder.none, reason: state);
+        }
+      },
+    );
+
+    // Decision 21.
+    testWidgets('GivenTheEditor_WhenOpened'
+        '_ThenItsBarIsMaterialsHeightWithTheFilesNameAndItsCloseButton', (
+      tester,
+    ) async {
+      await openEditor(tester);
+
+      tester.expectACompactViewerBar(
+        TextEditorScreen,
+        title: 'Notes.md',
+        closeTooltip: messages(tester).editorClose,
+      );
+      await type(tester, '# Changed');
+
+      final bar = inEditor(find.byType(AppBar));
+      final unsaved = find.descendant(
+        of: bar,
+        matching: find.text(messages(tester).editorUnsaved),
+      );
+      final saveButton = find.descendant(
+        of: bar,
+        matching: find.widgetWithText(
+          FilledButton,
+          messages(tester).editorSave,
+        ),
+      );
+      expect(unsaved, findsOneWidget);
+      expect(saveButton, findsOneWidget);
+      expect(
+        tester.getRect(unsaved).right,
+        lessThan(tester.getRect(saveButton).left),
+        reason: '"Unsaved" keeps its place, before Save',
+      );
+    });
+
+    // Five banners: the four questions the editor asks (nothing to save,
+    // leaving unsaved, changed on disk, record gone) and the failure it
+    // says when a write is refused.
+    for (final (name, ask, message, icon, iconColour, error) in [
+      (
+        'NothingToSave',
+        (WidgetTester tester) async {
+          await openEditor(tester);
+          await save(tester);
+        },
+        (AppLocalizations l10n) => l10n.editorNothingToSave,
+        Icons.info_outline,
+        (BifrostColors c) => c.info,
+        false,
+      ),
+      (
+        'LeavingUnsaved',
+        (WidgetTester tester) => leaveUnsaved(tester),
+        (AppLocalizations l10n) => l10n.editorLeaveUnsaved,
+        Icons.warning_amber,
+        (BifrostColors c) => c.warning,
+        true,
+      ),
+      (
+        'ChangedOnDisk',
+        (WidgetTester tester) => changedOnDisk(tester),
+        (AppLocalizations l10n) => l10n.editorChangedOnDisk,
+        Icons.warning_amber,
+        (BifrostColors c) => c.warning,
+        true,
+      ),
+      (
+        'RecordGone',
+        (WidgetTester tester) async {
+          await openEditor(tester, writeOutcomes: const [gone]);
+          await type(tester, '# Changed');
+          await save(tester);
+        },
+        (AppLocalizations l10n) => l10n.editorRecordGone,
+        Icons.error_outline,
+        (BifrostColors c) => c.error,
+        true,
+      ),
+      (
+        'AWriteTheDiskRefused',
+        (WidgetTester tester) async {
+          await openEditor(tester, writeOutcomes: const [diskFailure]);
+          await type(tester, '# Changed');
+          await save(tester);
+        },
+        (AppLocalizations l10n) => writeRefused.localizedMessage(l10n),
+        Icons.error_outline,
+        (BifrostColors c) => c.error,
+        true,
+      ),
+    ]) {
+      testWidgets('GivenEachOfTheFiveBanners${name}_WhenDrawn'
+          '_ThenItCarriesAnIconBesideItsWords', (tester) async {
+        await ask(tester);
+
+        final theme = Theme.of(tester.element(find.byType(TextEditorScreen)));
+        final c = colours(tester);
+        final line = inEditor(find.byType(IconBesideText));
+        expect(line, findsOneWidget);
+        final drawn = tester.widget<IconBesideText>(line);
+        expect(drawn.text, message(messages(tester)));
+        expect(drawn.icon, icon);
+        expect(drawn.colour, iconColour(c));
+        expect(
+          tester.wordsColourOf(
+            find.descendant(of: line, matching: find.text(drawn.text)),
+          ),
+          error
+              ? theme.colorScheme.onErrorContainer
+              : theme.colorScheme.onSecondaryContainer,
+          reason: 'the words keep their container colour',
+        );
+        expect(
+          tester.surfaceAround(line),
+          error
+              ? theme.colorScheme.errorContainer
+              : theme.colorScheme.secondaryContainer,
+        );
+
+        // Across the editor, as a banner is: not as wide as its words.
+        final banner = find
+            .ancestor(of: line, matching: find.byType(Material))
+            .first;
+        expect(
+          tester.getSize(banner).width,
+          tester.getSize(find.byType(TextEditorScreen)).width,
+        );
+      });
+    }
+
+    // Decision 19.
+    testWidgets(
+      'GivenUnsavedText_WhenTheOwnerLeaves_ThenOnlyDiscardTakesTheDestructiveLook',
+      (tester) async {
+        await leaveUnsaved(tester);
+
+        final l10n = messages(tester);
+        final c = colours(tester);
+        expect(labelOf(tester, TextButton, l10n.editorDiscard), c.error);
+        expect(labelOf(tester, TextButton, l10n.cancel), c.accent);
+        expect(fillOf(tester, FilledButton, l10n.editorSaveAndClose), c.accent);
+        expect(
+          labelOf(tester, FilledButton, l10n.editorSaveAndClose),
+          c.onAccent,
+        );
+      },
+    );
+
+    testWidgets(
+      'GivenTheFileChangedOnDisk_WhenTheBannerIsDrawn_ThenNeitherReloadNorOverwriteTakesIt',
+      (tester) async {
+        await changedOnDisk(tester);
+
+        final l10n = messages(tester);
+        final c = colours(tester);
+        expect(labelOf(tester, TextButton, l10n.editorReload), c.accent);
+        expect(fillOf(tester, FilledButton, l10n.editorOverwrite), c.accent);
+        expect(labelOf(tester, FilledButton, l10n.editorOverwrite), c.onAccent);
+      },
+    );
+
+    // Review Focus 5, as it was before.
+    testWidgets('GivenTheEditor_WhenItsBarrierIsTapped_ThenItStays', (
+      tester,
+    ) async {
+      await openEditor(tester);
+      await type(tester, '# Changed');
+
+      final route = ModalRoute.of(
+        tester.element(find.byType(TextEditorScreen)),
+      )!;
+      // What holds it is the route: its barrier is not dismissible
+      // (`barrierDismissible == false`). The full-screen page covers the
+      // barrier, so the tap lands on the page, and nothing leaves.
+      expect(route.barrierDismissible, isFalse);
+      await tester.tapAt(const Offset(1, 999));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextEditorScreen), findsOneWidget);
+      expect(find.text(messages(tester).editorLeaveUnsaved), findsNothing);
+    });
+
+    // Escape never reached this route: its barrier is not dismissible, so
+    // the route's own dismissal is off, and the source the editor focuses
+    // sits inside the page's Scaffold.
+    for (final (name, edited) in [('Clean', false), ('Unsaved', true)]) {
+      testWidgets('GivenA${name}Editor_WhenEscapeIsPressed'
+          '_ThenItStaysOpenAndAsksNothing', (tester) async {
+        await openEditor(tester);
+        if (edited) await type(tester, '# Changed');
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(TextEditorScreen), findsOneWidget);
+        expect(find.text(messages(tester).editorLeaveUnsaved), findsNothing);
+      });
+    }
+
+    testWidgets(
+      'GivenAnEditorStillReading_WhenItIsShown_ThenItIsTheSharedLoadingState',
+      (tester) async {
+        final pending = _PendingContent();
+        await openEditor(tester, gateway: pending, settle: false);
+
+        expect(inEditor(find.byType(ShellLoadingView)), findsOneWidget);
+
+        pending.answer.complete(
+          const TextContentRead.loaded(content: originalContent),
+        );
+        await tester.pumpAndSettle();
+        expect(editorField, findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'GivenTheCoreRefusesTheRead_WhenTheEditorOpens_ThenItIsBifrostsErrorStateWithTheReason',
+      (tester) async {
+        const refused = Failure.disk(
+          family: CoreStatusFamily.file,
+          code: FILE_ERR_DISK,
+        );
+        await openEditor(
+          tester,
+          readOutcomes: const [TextContentRead.failed(failure: refused)],
+        );
+
+        final state = tester.widget<BifrostErrorState>(
+          inEditor(find.byType(BifrostErrorState)),
+        );
+        expect(state.title, messages(tester).editorCouldNotRead);
+        expect(state.message, refused.localizedMessage(messages(tester)));
+        expect(state.onRetry, isNull, reason: 'nothing to try again');
+        expect(state.action, isNull);
+      },
+    );
+
+    for (final width in [1024.0, 1440.0]) {
+      for (final (name, ask, words, lastType, last) in [
+        // One answer, beside the words.
+        (
+          'NothingToSave',
+          (WidgetTester tester, {Size? size}) async {
+            await openEditor(
+              tester,
+              surfaceSize: size ?? const Size(1440, 1000),
+            );
+            await save(tester);
+          },
+          (AppLocalizations l10n) => l10n.editorNothingToSave,
+          TextButton,
+          (AppLocalizations l10n) => l10n.editorDismiss,
+        ),
+        // Several answers, on their own line.
+        (
+          'TheLeavingQuestion',
+          leaveUnsaved,
+          (AppLocalizations l10n) => l10n.editorLeaveUnsaved,
+          FilledButton,
+          (AppLocalizations l10n) => l10n.editorSaveAndClose,
+        ),
+        (
+          'TheChangedOnDiskQuestion',
+          changedOnDisk,
+          (AppLocalizations l10n) => l10n.editorChangedOnDisk,
+          FilledButton,
+          (AppLocalizations l10n) => l10n.editorOverwrite,
+        ),
+      ]) {
+        testWidgets('Given${name}InAWindow${width.toInt()}Wide_WhenDrawn'
+            '_ThenItsBannerLinesUpWithTheBarOnThePageInset', (tester) async {
+          await ask(tester, size: Size(width, 900));
+
+          final inset = tester
+              .element(find.byType(TextEditorScreen))
+              .bifrostPageInset;
+          final l10n = messages(tester);
+          final closeGlyph = tester.getRect(
+            inEditor(
+              find.descendant(
+                of: find.byType(AppBar),
+                matching: find.byIcon(Icons.close),
+              ),
+            ),
+          );
+          final save = tester.getRect(
+            inEditor(find.widgetWithText(FilledButton, l10n.editorSave)),
+          );
+          final start = tester.getRect(
+            inEditor(find.widgetWithText(IconBesideText, words(l10n))),
+          );
+          final lastAnswer = tester.getRect(
+            inEditor(find.widgetWithText(lastType, last(l10n))),
+          );
+
+          expect(closeGlyph.left, inset, reason: "the bar's close glyph");
+          expect(start.left, closeGlyph.left, reason: "the banner's start");
+          expect(
+            save.right,
+            width - inset,
+            reason: "the bar's Save ends on the page inset",
+          );
+          expect(
+            lastAnswer.right,
+            save.right,
+            reason: "the banner's last answer ends where Save does",
+          );
+        });
+      }
+    }
+
+    // The plan's global constraint: every bar at 1.5× and at 2×.
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (name, ask) in [
+        ('WithTheLeavingQuestion', leaveUnsaved),
+        ('WithTheChangedOnDiskQuestion', changedOnDisk),
+      ]) {
+        testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+            '_WhenTheEditorIsOpen${name}_ThenNothingOverflows', (tester) async {
+          scaleTheText(tester, scale);
+          await ask(tester, size: const Size(1024, 640));
+
+          expect(tester.takeException(), isNull);
+          // The split is stacked at the minimum window, and both panes stay.
+          expect(editorField, findsOneWidget);
+          expect(find.byType(Markdown), findsOneWidget);
+          expect(
+            tester.getRect(find.byType(Markdown)).top,
+            greaterThanOrEqualTo(tester.getRect(editorField).bottom),
+          );
+        });
+      }
+    }
+  });
+}
+
+/// A gateway whose read waits for the test to answer it.
+class _PendingContent extends FakeTextContentGateway {
+  /// What the read answers, once the test completes it.
+  final Completer<TextContentRead> answer = Completer<TextContentRead>();
+
+  @override
+  Future<TextContentRead> readContent({required String uuid}) {
+    reads.add(uuid);
+    return answer.future;
+  }
 }

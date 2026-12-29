@@ -1,14 +1,16 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../catalog/domain/catalog_file.dart';
+import '../../shell/presentation/button_looks.dart';
 import '../../shell/presentation/confirmation_dialog.dart';
+import '../../shell/presentation/icon_beside_text.dart';
 import '../application/purge_controller.dart';
 
 /// Where a file is removed from disk as well as from the catalog (UC-36).
@@ -47,10 +49,10 @@ class PurgeOnDiskSection extends ConsumerWidget {
         ),
       ),
       childrenPadding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+        BifrostSpace.s24,
         0,
-        AppSpacing.lg,
-        AppSpacing.md,
+        BifrostSpace.s24,
+        BifrostSpace.s16,
       ),
       children: [
         Align(
@@ -60,31 +62,39 @@ class PurgeOnDiskSection extends ConsumerWidget {
             style: theme.textTheme.bodySmall,
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: BifrostSpace.s16),
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
             onPressed: () => unawaited(_confirm(context, ref)),
             icon: const Icon(Icons.delete_forever_outlined),
             label: Text(l10n.purgeOnDiskAction),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: theme.colorScheme.error,
-            ),
+            // The destructive look every such button takes: the label and
+            // the glyph in the error colour, the theme's edge.
+            style: destructiveButtonStyle(context, ButtonKind.outlined),
           ),
         ),
 
-        // AF-02, AF-03, and AF-04, said where the action was taken.
+        // AF-02, AF-03, and AF-04, said where the action was taken, its
+        // icon beside its words. The record went and no file was on disk:
+        // a warning. The disk failed, the file was gone, the core refused:
+        // a failure's line.
         if (_messageFor(purge, l10n) case final message?) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
+          const SizedBox(height: BifrostSpace.s8),
+          if (purge.notice == PurgeNotice.nothingOnDisk)
+            IconBesideText(
+              text: message,
+              icon: Icons.warning_amber,
+              colour: BifrostColors.of(context).warning,
+              style: theme.textTheme.bodySmall,
+              iconSize: BifrostSpace.s16,
+            )
+          else
+            IconBesideText.error(
               message,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+              style: theme.textTheme.bodySmall,
+              iconSize: BifrostSpace.s16,
             ),
-          ),
         ],
       ],
     );
@@ -108,7 +118,11 @@ class PurgeOnDiskSection extends ConsumerWidget {
           ? '${l10n.purgeOnDiskMessage(file.path)} ${l10n.deleteFileInUse}'
           : l10n.purgeOnDiskMessage(file.path),
       confirmLabel: l10n.purgeOnDiskAction,
-      fileOnDiskNotice: l10n.purgeOnDiskIrreversible,
+      fileOnDiskNotice: FileOnDiskNotice(
+        l10n.purgeOnDiskIrreversible,
+        kind: NoticeKind.warning,
+      ),
+      destructive: true,
     );
     if (!confirmed) return;
 

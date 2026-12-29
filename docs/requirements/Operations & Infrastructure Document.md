@@ -164,7 +164,7 @@ Each folder under `features/` holds `domain/`, `application/`, `data/`, and
 | IR-07 | The solution shall expose a single composition root through which every gateway interface is bound to its implementation, and which a test can override wholesale. |
 | IR-08 | The solution shall define one typed failure model, mapping every status code the core can return to exactly one failure and every failure to exactly one localized message. |
 | IR-09 | The solution shall free every string returned across the FFI boundary, including on failure paths, and shall run every core call off the interface thread. |
-| IR-10 | The solution shall provide light and dark themes and the responsive breakpoints, as the single source of colors, spacing, and typography for every screen. |
+| IR-10 | The solution shall provide light and dark themes and the responsive breakpoints, as the single source of colors and typography for every screen, with spacing, corner radii and sizes taken from the design system's tokens. |
 | IR-11 | The solution shall provide the localization infrastructure for `pt-BR` and `en`, and shall fail the build when a key is missing from either. |
 | IR-12 | The solution shall provide the local settings store, holding no catalog data. |
 | IR-13 | The solution shall write a rolling local log file in release builds, containing no file content. |

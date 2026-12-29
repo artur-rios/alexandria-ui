@@ -1,5 +1,6 @@
 import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/theme/app_theme.dart';
 import 'package:alexandria_ui/features/indexing/application/active_runs_controller.dart';
 import 'package:alexandria_ui/features/indexing/application/active_runs_state.dart';
 import 'package:alexandria_ui/features/indexing/domain/index_gateway.dart';
@@ -9,15 +10,21 @@ import 'package:alexandria_ui/features/indexing/domain/run_priority.dart';
 import 'package:alexandria_ui/features/libraries/application/libraries_controller.dart';
 import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/libraries/presentation/libraries_view.dart';
+import 'package:alexandria_ui/features/playback/presentation/player_bar.dart';
 import 'package:alexandria_ui/features/shell/presentation/background_activity_strip.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/busy_shell.dart';
+import '../../../support/dialog_page_checks.dart';
 import '../../../support/fake_index_gateway.dart';
 import '../../../support/fake_library_gateway.dart';
+import '../../../support/in_memory_settings_store.dart';
 import '../../../support/shell_harness.dart';
 
 /// The strip that reports whatever the core is indexing, from anywhere in the
@@ -94,6 +101,8 @@ void main() {
     Map<String, List<RunSample>> samples = const {},
     RecordingActiveRunsController? controller,
     List<Override> extraOverrides = const [],
+    bool dividedFromAbove = false,
+    ThemeData? theme,
   }) async {
     final recording =
         controller ??
@@ -114,15 +123,16 @@ void main() {
           activeRunsControllerProvider.overrideWith(() => recording),
           ...extraOverrides,
         ],
-        child: const MaterialApp(
-          locale: Locale('en'),
+        child: MaterialApp(
+          theme: theme,
+          locale: const Locale('en'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: Column(
               children: [
-                Expanded(child: SizedBox.expand()),
-                BackgroundActivityStrip(),
+                const Expanded(child: SizedBox.expand()),
+                BackgroundActivityStrip(dividedFromAbove: dividedFromAbove),
               ],
             ),
           ),
@@ -674,6 +684,280 @@ void main() {
         expect(find.textContaining('Re-checking from the start'), findsNothing);
       },
     );
+  });
+
+  group('the line above it (Decision 16)', () {
+    /// The lines painted across the strip's top in the border colour.
+    Iterable<Rect> lines(WidgetTester tester) {
+      final border = BifrostColors.of(
+        tester.element(find.byType(BackgroundActivityStrip)),
+      ).border;
+      final strip = tester.getRect(find.byType(BackgroundActivityStrip));
+
+      return find
+          .descendant(
+            of: find.byType(BackgroundActivityStrip),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is DecoratedBox &&
+                  widget.decoration is BoxDecoration &&
+                  (widget.decoration as BoxDecoration).border?.top.color ==
+                      border &&
+                  (widget.decoration as BoxDecoration).border?.top.width == 1,
+            ),
+          )
+          .evaluate()
+          .map((element) {
+            final box = element.renderObject! as RenderBox;
+            return box.localToGlobal(Offset.zero) & box.size;
+          })
+          .where((rect) => rect.top == strip.top && rect.width == strip.width);
+    }
+
+    for (final (name, divided, count) in [
+      ('DividedFromAbove', true, 1),
+      ('NotDividedFromAbove', false, 0),
+    ]) {
+      testWidgets(
+        'Given${name}_WhenARunIsReported_ThenItsHeightStaysAndTheLineIs${divided ? 'Painted' : 'Not'}',
+        (tester) async {
+          await pumpStrip(
+            tester,
+            runs: [processingRun],
+            dividedFromAbove: divided,
+            theme: AppTheme.light,
+          );
+
+          expect(
+            tester.getSize(find.byType(BackgroundActivityStrip)).height,
+            BackgroundActivityStrip.expandedHeight,
+          );
+          expect(lines(tester), hasLength(count));
+        },
+      );
+    }
+  });
+
+  group('drawn from Bifrost', () {
+    /// Sets the window to the minimum, 1024 × 640, until the test ends.
+    void atTheMinimumWindow(WidgetTester tester) {
+      tester.view
+        ..physicalSize = const Size(1024, 640)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+    }
+
+    /// A run whose folder's name is longer than the strip's label has room
+    /// for.
+    const longNamedRun = IndexRun(
+      runId: 'r1',
+      root: '/home/owner/a folder whose name runs on and on and on',
+      status: IndexRunStatus.running,
+      phase: IndexRunPhase.processing,
+      total: 12264,
+      processed: 8412,
+      activeMillis: 60000,
+    );
+
+    // Decision 17: a failure said in a line.
+    testWidgets(
+      'GivenARunThatFailed_WhenItsOutcomeIsDrawn_ThenItIsAnErrorIconBesideItsWords',
+      (tester) async {
+        await pumpStrip(tester, justFinished: failedRun, theme: AppTheme.light);
+
+        tester.expectAFailuresLine(
+          BackgroundActivityStrip,
+          'Indexing music failed',
+        );
+        expect(find.text('Dismiss'), findsOneWidget);
+      },
+    );
+
+    // Decision 5: the row stays forty pixels. A run's two icon controls
+    // (pause or resume, and cancel) are given 32 px, which their compact
+    // density draws at 24, in the theme's padded target cut to the row (40
+    // across). Before the redesign they were shrink-wrapped, 24 px apart;
+    // the 40 px footprint is Bifrost's padded tap target since the theme
+    // swap, kept on purpose. The other rows have none, and their one text
+    // button, when they have it, fits the row.
+    for (final (state, runs, justFinished, icons, texts) in [
+      ('ARun', [processingRun], null, 2, 0),
+      ('APausedRun', [pausedRun], null, 2, 0),
+      ('SeveralRuns', [processingRun, secondRun], null, 0, 1),
+      ('AFailedOutcome', <IndexRun>[], failedRun, 0, 1),
+      ('ACompletedOutcome', <IndexRun>[], completedRun, 0, 0),
+    ]) {
+      testWidgets(
+        icons > 0
+            ? 'Given${state}_WhenDrawn_ThenTheRowIs40High'
+                  'AndItsTwoControlsAreConstrainedTo32DrawnAt24AndTake40'
+            : 'Given${state}_WhenDrawn_ThenTheRowIs40HighAndEveryControlFitsIt',
+        (tester) async {
+          atTheMinimumWindow(tester);
+          await pumpStrip(
+            tester,
+            runs: runs,
+            justFinished: justFinished,
+            samples: const {'r1': steadySamples},
+            theme: AppTheme.light,
+          );
+
+          final strip = tester.getRect(find.byType(BackgroundActivityStrip));
+          expect(strip.height, BackgroundActivityStrip.expandedHeight);
+          expect(BackgroundActivityStrip.expandedHeight, 40);
+          expect(BackgroundActivityStrip.controlExtent, 32);
+          Finder inStrip(Finder finder) => find.descendant(
+            of: find.byType(BackgroundActivityStrip),
+            matching: finder,
+          );
+          final controls = inStrip(find.byType(IconButton));
+          expect(controls, findsNWidgets(icons));
+          expect(inStrip(find.byType(TextButton)), findsNWidgets(texts));
+          for (final control in controls.evaluate()) {
+            final button = control.widget as IconButton;
+            expect(
+              button.constraints,
+              const BoxConstraints.tightFor(
+                width: BackgroundActivityStrip.controlExtent,
+                height: BackgroundActivityStrip.controlExtent,
+              ),
+            );
+            expect(button.visualDensity, VisualDensity.compact);
+            final drawn = find
+                .descendant(
+                  of: find.byWidget(button),
+                  matching: find.byType(Material),
+                )
+                .first;
+            expect(tester.getSize(drawn), const Size.square(24));
+            expect(
+              tester.getSize(find.byWidget(button)),
+              const Size.square(BackgroundActivityStrip.expandedHeight),
+              reason: 'its footprint in the row',
+            );
+          }
+          for (final control in inStrip(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is ButtonStyleButton ||
+                  widget is PopupMenuButton ||
+                  widget is IconButton,
+            ),
+          ).evaluate()) {
+            final rect = tester.getRect(find.byWidget(control.widget));
+            expect(rect.top, greaterThanOrEqualTo(strip.top));
+            expect(rect.bottom, lessThanOrEqualTo(strip.bottom));
+          }
+          if (justFinished == completedRun) {
+            await tester.pump(const Duration(seconds: 5));
+            await tester.pumpAndSettle();
+          }
+        },
+      );
+    }
+
+    // The plan's global constraint: the row holds its height at 1.5× and
+    // at 2×, and what does not fit is cut with an ellipsis.
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (state, runs, justFinished, repace) in [
+        ('ARunIsReported', [longNamedRun], null, false),
+        ('ARunIsRePaced', [longNamedRun], null, true),
+        ('APausedRunIsReported', [pausedRun], null, false),
+        ('SeveralRunsAreReported', [processingRun, secondRun], null, false),
+        ('ARunFailed', <IndexRun>[], failedRun, false),
+        ('ARunFinished', <IndexRun>[], completedRun, false),
+      ]) {
+        testWidgets('GivenTextAt${given}ItsSize'
+            '_When${state}_ThenTheStripsRowDoesNotOverflow', (tester) async {
+          atTheMinimumWindow(tester);
+          scaleTheText(tester, scale);
+          await pumpStrip(
+            tester,
+            runs: runs,
+            justFinished: justFinished,
+            samples: const {'r1': steadySamples},
+            theme: AppTheme.light,
+          );
+          if (repace) {
+            await tester.tap(find.byTooltip('Normal'));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Low'));
+            await tester.pumpAndSettle();
+            expect(
+              find.textContaining('Re-checking from the start'),
+              findsOneWidget,
+            );
+          }
+
+          expect(tester.takeException(), isNull);
+          expect(
+            tester.getSize(find.byType(BackgroundActivityStrip)).height,
+            BackgroundActivityStrip.expandedHeight,
+          );
+          if (runs.contains(longNamedRun)) {
+            // The label is cut within its 220 px.
+            final label = find.text(
+              'a folder whose name runs on and on and on',
+            );
+            expect(tester.getSize(label).width, lessThanOrEqualTo(220));
+            expect(
+              tester
+                  .renderObject<RenderParagraph>(
+                    find.descendant(of: label, matching: find.byType(RichText)),
+                  )
+                  .didExceedMaxLines,
+              isTrue,
+            );
+          }
+          if (justFinished == completedRun) {
+            await tester.pump(const Duration(seconds: 5));
+            await tester.pumpAndSettle();
+          }
+        });
+      }
+
+      // Where the owner sees it: in the shell's footer at the minimum
+      // window, under a song playing, narrower than the window.
+      for (final (state, run) in [
+        ('ARunIsReported', busyRun),
+        ('ALongNamedRunIsReported', longNamedRun),
+      ]) {
+        testWidgets('GivenTextAt${given}ItsSize'
+            '_When${state}UnderASongInTheShellsFooterAtTheMinimumWindow'
+            '_ThenTheStripsRowDoesNotOverflow', (tester) async {
+          scaleTheText(tester, scale);
+          final container = await tester.pumpShell(
+            surfaceSize: const Size(1024, 640),
+            settings: InMemorySettingsStore(rechecksAtStartup: false),
+            extraOverrides: busyShellOverrides(),
+          );
+          await tester.playATrack(container);
+          final index =
+              container.read(indexGatewayProvider) as FakeIndexGateway;
+          index.activeRunsOutcome = ActiveRunsOutcome.read(runs: [run]);
+          await container.read(activeRunsControllerProvider.notifier).refresh();
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          final strip = tester.getRect(find.byType(BackgroundActivityStrip));
+          expect(strip.height, BackgroundActivityStrip.expandedHeight);
+          expect(strip.width, lessThan(1024), reason: 'inside the footer');
+          expect(
+            strip.top,
+            greaterThanOrEqualTo(tester.getRect(find.byType(PlayerBar)).bottom),
+          );
+          expect(
+            find.descendant(
+              of: find.byType(BackgroundActivityStrip),
+              matching: find.byType(LinearProgressIndicator),
+            ),
+            findsOneWidget,
+          );
+
+          container.dispose();
+        });
+      }
+    }
   });
 
   group('where the strip lives (FR-UX-01)', () {

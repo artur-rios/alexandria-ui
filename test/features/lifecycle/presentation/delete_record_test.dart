@@ -6,8 +6,10 @@ import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
+import 'package:alexandria_ui/features/catalog/presentation/file_details_view.dart';
 import 'package:alexandria_ui/features/lifecycle/domain/file_hold.dart';
 import 'package:alexandria_ui/features/lifecycle/domain/lifecycle_gateway.dart';
+import 'package:alexandria_ui/features/lifecycle/presentation/delete_record_button.dart';
 import 'package:alexandria_ui/features/organization/domain/bookmark.dart';
 import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
 import 'package:alexandria_ui/features/shell/presentation/confirmation_dialog.dart';
@@ -17,6 +19,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
+import '../../../support/dialog_ways_out.dart';
 import '../../../support/fake_bookmarks.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_lifecycle_gateway.dart';
@@ -180,8 +184,80 @@ void main() {
     });
   });
 
+  // Decision 19: both delete something, so both confirm in the error colours.
+  group('the confirmation', () {
+    bool isDestructive(WidgetTester tester) => tester
+        .widget<ConfirmationDialog>(find.byType(ConfirmationDialog))
+        .destructive;
+
+    testWidgets(
+      'GivenAFile_WhenItsDeleteIsAsked_ThenTheConfirmationIsDestructive',
+      (tester) async {
+        await openDetails(tester);
+
+        await tester.tap(find.text(messages(tester).deleteFile).last);
+        await tester.pumpAndSettle();
+
+        expect(isDestructive(tester), isTrue);
+      },
+    );
+
+    testWidgets(
+      'GivenAFile_WhenItsDeleteIsAsked_ThenTheNoticeOnDiskIsAReassurance',
+      (tester) async {
+        // The file on disk is not affected: said as a reassurance, not a failure.
+        await openDetails(tester);
+
+        await tester.tap(find.text(messages(tester).deleteFile).last);
+        await tester.pumpAndSettle();
+
+        final notice = tester
+            .widget<ConfirmationDialog>(find.byType(ConfirmationDialog))
+            .fileOnDiskNotice!;
+        expect(notice.words, messages(tester).deleteFileOnDisk);
+        expect(notice.kind, NoticeKind.reassurance);
+      },
+    );
+
+    testWidgets(
+      'GivenABookmark_WhenItsDeleteIsAsked_ThenTheConfirmationIsDestructive',
+      (tester) async {
+        await openBookmarks(tester);
+
+        await tester.tap(find.byIcon(Icons.delete_outline));
+        await tester.pumpAndSettle();
+
+        expect(isDestructive(tester), isTrue);
+      },
+    );
+  });
+
   // AF-01: the owner cancels.
   group('a deletion the owner changes their mind about', () {
+    // Review Focus 5: a question left without an answer is a no.
+    for (final way in WayOut.values) {
+      testWidgets('GivenAConfirmationOfAFilesDeletion_WhenLeftByThe${way.label}'
+          '_ThenTheAnswerIsNo', (tester) async {
+        final opened = await openDetails(tester);
+
+        await tester.tap(find.text(messages(tester).deleteFile).last);
+        await tester.pumpAndSettle();
+        await leaveBy(tester, way);
+
+        expect(find.byType(ConfirmationDialog), findsNothing);
+        expect(opened.lifecycle.deletedFiles, isEmpty);
+        // The file is still there, its details still open on it.
+        expect(find.byType(FileDetailsView), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(FileDetailsView),
+            matching: find.text(messages(tester).deleteFile),
+          ),
+          findsOneWidget,
+        );
+      });
+    }
+
     testWidgets('GivenTheConfirmation_WhenItIsDeclined_ThenNothingChanges', (
       tester,
     ) async {
@@ -239,6 +315,25 @@ void main() {
             _ => messages(tester).deleteNotFound,
           }),
           findsOneWidget,
+        );
+      });
+
+      testWidgets('GivenItIs${label}_WhenItIsDeleted'
+          '_ThenTheAnswerIsAnErrorIconBesideItsWords', (tester) async {
+        await openDetails(
+          tester,
+          outcomes: [LifecycleWrite.failed(failure: failure)],
+        );
+
+        await tester.tap(find.text(messages(tester).deleteFile).last);
+        await tester.pumpAndSettle();
+        await confirm(tester);
+
+        tester.expectAFailuresLine(
+          DeletionNoticeBar,
+          message == 'deleteAlreadyDeleted'
+              ? messages(tester).deleteAlreadyDeleted
+              : messages(tester).deleteNotFound,
         );
       });
     }

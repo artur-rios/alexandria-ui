@@ -1,13 +1,17 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/form_dialog_content.dart';
+import '../../shell/presentation/icon_beside_text.dart';
+import '../../shell/presentation/shell_empty_view.dart';
+import '../../shell/presentation/two_line_row.dart';
 import '../domain/collection.dart';
 import '../domain/collection_gateway.dart';
 
@@ -34,7 +38,7 @@ class CollectionMembersView extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Breadcrumbs(collection: collection),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: BifrostSpace.s16),
         Align(
           alignment: Alignment.centerLeft,
           child: FilledButton.icon(
@@ -44,7 +48,7 @@ class CollectionMembersView extends ConsumerWidget {
           ),
         ),
         const _Report(),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: BifrostSpace.s16),
         Expanded(
           child: AsyncStateView(
             value: members,
@@ -52,9 +56,13 @@ class CollectionMembersView extends ConsumerWidget {
                 .read(collectionMembersControllerProvider.notifier)
                 .reload,
             isEmpty: (members) => members.isEmpty,
-            emptyBuilder: (context) =>
-                Center(child: Text(l10n.collectionEmpty)),
+            emptyBuilder: (context) => ShellStateScroll(
+              child: ShellEmptyView(message: l10n.collectionEmpty),
+            ),
+            // The list ends with its last gap: the page runs to the window's
+            // edge.
             builder: (context, members) => ListView.builder(
+              padding: const EdgeInsets.only(bottom: BifrostSpace.s24),
               itemCount: members.length,
               itemBuilder: (context, index) =>
                   _MemberTile(member: members[index], kind: collection.kind),
@@ -85,12 +93,21 @@ class _Breadcrumbs extends ConsumerWidget {
         ),
         Icon(
           Icons.chevron_right,
-          size: AppSpacing.md,
-          color: theme.colorScheme.onSurfaceVariant,
+          size: BifrostSpace.s16,
+          color: BifrostColors.of(context).muted,
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-          child: Text(collection.name, style: theme.textTheme.titleMedium),
+        // Cut rather than wrapped: the trail is one line, and the name is
+        // the page's own below the bar.
+        Flexible(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: BifrostSpace.s8),
+            child: Text(
+              collection.name,
+              style: theme.textTheme.titleMedium,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ),
       ],
     );
@@ -104,7 +121,7 @@ class _Report extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final small = Theme.of(context).textTheme.bodySmall;
     final report = ref.watch(collectionMembershipFormProvider);
     if (report.isEmpty) return const SizedBox.shrink();
 
@@ -114,7 +131,7 @@ class _Report extends ConsumerWidget {
     ];
 
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      padding: const EdgeInsets.only(top: BifrostSpace.s8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -126,7 +143,7 @@ class _Report extends ConsumerWidget {
                 if (added.isNotEmpty)
                   Text(
                     l10n.collectionItemsAdded(added.join(', ')),
-                    style: theme.textTheme.bodySmall,
+                    style: small,
                   ),
 
                 // AF-02: already a member, and nothing was sent for it.
@@ -135,12 +152,12 @@ class _Report extends ConsumerWidget {
                     l10n.collectionItemsAlreadyPresent(
                       report.alreadyPresent.join(', '),
                     ),
-                    style: theme.textTheme.bodySmall,
+                    style: small,
                   ),
 
                 // AF-04's other half: exactly which did not, and why.
                 for (final failure in report.failed)
-                  Text(
+                  IconBesideText.error(
                     l10n.collectionItemNotAdded(
                       failure.name,
                       // The core's own reason, named per item. A rejection it
@@ -152,25 +169,22 @@ class _Report extends ConsumerWidget {
                         null => l10n.failureInvalidInput,
                       },
                     ),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
+                    style: small,
+                    iconSize: BifrostSpace.s16,
                   ),
 
                 // AF-03, and a request the core refused outright.
                 if (report.requestFailure case final failure?)
-                  Text(
+                  IconBesideText.error(
                     failure.localizedMessage(l10n),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
+                    style: small,
+                    iconSize: BifrostSpace.s16,
                   ),
                 if (report.notFound)
-                  Text(
+                  IconBesideText.error(
                     l10n.collectionNotFound,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
+                    style: small,
+                    iconSize: BifrostSpace.s16,
                   ),
               ],
             ),
@@ -187,7 +201,9 @@ class _Report extends ConsumerWidget {
   }
 }
 
-/// One member, and the way out of the collection (steps 5 and 6).
+/// One member, and the way out of the collection (steps 5 and 6): a row of
+/// the list (`TwoLineRow`), its name alone, at the height every row of the
+/// list keeps.
 class _MemberTile extends ConsumerWidget {
   const _MemberTile({required this.member, required this.kind});
 
@@ -198,14 +214,13 @@ class _MemberTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
 
-    return ListTile(
-      dense: true,
+    return TwoLineRow(
       leading: Icon(
         kind == CollectionKind.bookmark
             ? Icons.bookmark_outline
             : Icons.insert_drive_file_outlined,
       ),
-      title: Text(member.name),
+      name: Text(member.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: IconButton(
         tooltip: l10n.collectionRemoveItem,
         icon: const Icon(Icons.remove_circle_outline),
@@ -217,14 +232,21 @@ class _MemberTile extends ConsumerWidget {
   }
 }
 
-/// Choosing what to add (main flow step 3).
+/// Choosing what to add (main flow step 3): Bifrost's dialog, a form's width
+/// (Decision 20), its list scrolling inside it at [listHeight].
 class _AddItemsDialog extends ConsumerStatefulWidget {
   const _AddItemsDialog();
 
-  static Future<void> show(BuildContext context) => showDialog<void>(
-    context: context,
-    builder: (context) => const _AddItemsDialog(),
-  );
+  /// The height of the list of candidates, as before: the dialog lays its
+  /// content out with unbounded height, so the list brings its own.
+  static const double listHeight = 420;
+
+  // Left by the barrier, by Escape and by Cancel, as before.
+  static Future<void> show(BuildContext context) =>
+      showBifrostDialogRoute<void>(
+        context: context,
+        builder: (context) => const _AddItemsDialog(),
+      );
 
   @override
   ConsumerState<_AddItemsDialog> createState() => _AddItemsDialogState();
@@ -238,34 +260,43 @@ class _AddItemsDialogState extends ConsumerState<_AddItemsDialog> {
     final l10n = AppLocalizations.of(context);
     final candidates = ref.watch(collectionCandidatesControllerProvider);
 
-    return AlertDialog(
-      title: Text(l10n.collectionAddItems),
-      content: SizedBox(
-        width: 420,
-        height: 420,
-        child: AsyncStateView(
-          value: candidates,
-          onRetry: () => ref.invalidate(collectionCandidatesControllerProvider),
-          isEmpty: (candidates) => candidates.isEmpty,
-          // AF-01 seen from the other side: nothing of the matching kind
-          // exists to offer, which is a state and not a failure.
-          emptyBuilder: (context) =>
-              Center(child: Text(l10n.collectionNoCandidates)),
-          builder: (context, candidates) => ListView.builder(
-            itemCount: candidates.length,
-            itemBuilder: (context, index) {
-              final candidate = candidates[index];
+    return BifrostDialogLayout(
+      title: l10n.collectionAddItems,
+      content: FormDialogContent(
+        child: SizedBox(
+          height: _AddItemsDialog.listHeight,
+          child: AsyncStateView(
+            value: candidates,
+            onRetry: () =>
+                ref.invalidate(collectionCandidatesControllerProvider),
+            isEmpty: (candidates) => candidates.isEmpty,
+            // AF-01 seen from the other side: nothing of the matching kind
+            // exists to offer, which is a state and not a failure.
+            emptyBuilder: (context) => ShellStateScroll(
+              child: ShellEmptyView(message: l10n.collectionNoCandidates),
+            ),
+            builder: (context, candidates) => ListView.builder(
+              itemCount: candidates.length,
+              itemBuilder: (context, index) {
+                final candidate = candidates[index];
 
-              return CheckboxListTile(
-                value: _chosen.contains(candidate.uuid),
-                title: Text(candidate.name),
-                onChanged: (checked) => setState(
-                  () => checked ?? false
-                      ? _chosen.add(candidate.uuid)
-                      : _chosen.remove(candidate.uuid),
-                ),
-              );
-            },
+                // One line, cut with an ellipsis: every row of the list keeps
+                // one height, whatever its name.
+                return CheckboxListTile(
+                  value: _chosen.contains(candidate.uuid),
+                  title: Text(
+                    candidate.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onChanged: (checked) => setState(
+                    () => checked ?? false
+                        ? _chosen.add(candidate.uuid)
+                        : _chosen.remove(candidate.uuid),
+                  ),
+                );
+              },
+            ),
           ),
         ),
       ),

@@ -232,6 +232,114 @@ Tests are named with the Given-When-Then pattern
 (`GivenSomeCondition_WhenSomeAction_ThenSomeOutcome`). Every use case ships with
 its tests before its pull request is opened.
 
+## The look
+
+Alexandria is drawn by [Bifrost](https://github.com/artur-rios/bifrost), the
+design system it shares with its sibling applications: the `bifrost_ui`
+package, pinned to a tag in `pubspec.yaml`. `AppTheme` is Bifrost's light
+and dark theme in Alexandria's accent, sized for a pointer rather than a finger;
+spacing, corner radii and sizes come from Bifrost's tokens (`BifrostSpace`,
+`BifrostRadius`, `BifrostSizes`), and monospace text is
+`BifrostTextStyles.mono`. Bifrost's own `docs/` say what each one is for. The
+measures that are Alexandria's own artwork — the left menu's three widths, a
+viewer's column, the 900 px the detailed list needs — stay named constants
+beside the widget that draws them.
+
+**One rule.** A screen changes its look through the theme and the shared
+widgets, never by restyling a Material widget where it is used: no colour
+literal, no `ButtonStyle(`, `styleFrom`, `Theme(data:` or `ThemeData` built in
+`lib/`. Four exceptions are named, each in one place:
+
+- the theme adds the players' colours (`PlaybackColors`, the black surround a
+  video, a comic or an image is drawn on) beside Bifrost's own, with one
+  `copyWith(extensions:)` in `lib/core/theme/app_theme.dart`;
+- the menu bar lies flat in the page's bar, with one `MenuStyle` in
+  `shell_menu_bar.dart`;
+- a button that deletes, removes, discards or stops something takes the error
+  colours (`destructiveButtonStyle`);
+- an outlined button on the viewers' black surround takes the surround's own
+  colour (`surroundOutlinedButtonStyle`).
+
+The last two are the only `styleFrom`s, both in
+`lib/features/shell/presentation/button_looks.dart`. The destructive look goes
+on the button that does the losing — a confirmation's confirm button, the
+editor's "Discard", "Mark as a movie" — not on the button that leads to the
+question; "Purge from disk" is the one such entry button that has it, as found.
+Restyling at the use site through `InputDecoration(border:)`, `VisualDensity`
+or an inline `TextStyle(color:)` is not caught by the guard below and is the
+same rule: the editor's source pane, which draws no outline because it is the
+page and not a field, is the named case. Three tests in
+`test/core/theme/` hold the rule: `no_color_literal_test.dart` (colour literals
+live in `lib/core/theme/` only), `one_rule_test.dart` (the ways of restyling,
+and the four exceptions with their reasons) and `contrast_test.dart` (every
+colour pair the application composes reaches WCAG AA in both themes; a screen
+that composes a new pair adds it there). A look every application would want
+and Bifrost lacks is Bifrost's to add, not a fifth exception here.
+
+**Drawn one way.** What recurs is drawn by one widget, in
+`lib/features/shell/presentation/` unless said otherwise (`ViewerNotice` is in
+`lib/features/viewers/presentation/`):
+
+- a wait is `ShellLoadingView`; a page that failed is `ShellFailureView`, laid
+  out by `ShellFailureLayout` as every failure state is, the viewers' included;
+  a state that fills a page stands in `ShellStateScroll`, which scrolls where
+  the room is short;
+- an empty state that is one sentence is `ShellEmptyView`; Bifrost's
+  `BifrostEmptyState` is for one with a short title and a sentence;
+- a state said in a line — in a page, a row, a dialog or the footer — is
+  `IconBesideText`, its icon telling the state by shape as well as colour. A
+  failure is `IconBesideText.error`, the only form that colours its words; a
+  warning takes the warning glyph and a reassurance the information glyph,
+  beside words in the text colour. A line across a viewer is `ViewerNotice`;
+- a section's heading is `SectionHeading`, in the text colour, never the accent;
+- the part of a page above its list that scrolls by itself where it is taller
+  than its room (Bookmarks' form, Manage libraries' actions) is `FoldingHead`;
+- a button beside a one-line text field, as a list page's Create beside its
+  name, stands in `BesideAField`, which centres it on the field's box;
+- a row that names something, with a small line under the name, is
+  `TwoLineRow`: one height for the whole list, each line cut with an ellipsis;
+- a screen opened over the shell is a `DialogPage`; a form dialog is Bifrost's
+  `BifrostDialogLayout` through `showBifrostDialogRoute`, its content in
+  `FormDialogContent`; a question before something is lost is
+  `ConfirmationDialog`, whose caller says whether it is `destructive` and what
+  its `FileOnDiskNotice` says;
+- a message after an action is Bifrost's `BifrostToast`.
+
+**Icons.** The application's icons are Bifrost's rendering of Alexandria's mark
+(`logos/alexandria/dist/` in Bifrost's repository), kept here byte for byte:
+the Windows icon, the Linux packages' icon, the MSIX logo and the mark at the
+head of the left menu (`assets/brand/`). `test/support/icon_fingerprints.dart`
+pins each copy by length and fingerprint, and `test/platform/shells_test.dart`
+checks them. When Bifrost renders the set again, copy its files where that
+file's `iconSources` says, then refresh its table from this repository's root,
+with Bifrost's checkout beside it:
+
+```bash
+dart test/support/icon_fingerprints.dart --write
+dart format test/support/icon_fingerprints.dart
+```
+
+**Screenshots.** `tool/screenshots/` draws every screen and dialog in both
+themes at 1024 × 640, 1280 × 800 and 1440 × 900, over the suite's fakes and in
+the fonts the application ships:
+
+```bash
+flutter test tool/screenshots/capture_test.dart --dart-define=SHOTS=after
+```
+
+The pictures go to `build/screenshots/<SHOTS>/`, beside `overflows.txt` and
+`exceptions.txt` when a screen overflowed or threw, and `measures.txt`. The
+suite never runs it and it asserts nothing about the look: it is how a change to
+the look shows itself in its pull request, before and after. What it cannot
+draw — a page drawn by the browser engine, a PDF, a video frame — is said at the
+head of `capture_test.dart`.
+
+**Goldens** are regenerated on Linux, in the image CI's `test` check runs in or
+a container that draws the same bytes: those files are what both CI legs
+compare against, and `--update-goldens` on Windows writes a `.windows.png`
+variant beside them instead
+([Testing Specification §7.1](docs/requirements/Testing%20Specification%20Document.md)).
+
 ## Branching model
 
 ```txt

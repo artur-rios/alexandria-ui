@@ -3,17 +3,25 @@ import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/failures/core_status.dart';
 import 'package:alexandria_ui/core/failures/failure.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/theme/breakpoints.dart';
+import 'package:alexandria_ui/features/catalog/domain/catalog_file.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/organization/domain/bookmark.dart';
 import 'package:alexandria_ui/features/organization/domain/collection.dart';
 import 'package:alexandria_ui/features/organization/domain/collection_gateway.dart';
 import 'package:alexandria_ui/features/organization/presentation/collections_screen.dart';
+import 'package:alexandria_ui/features/shell/presentation/async_state_view.dart';
+import 'package:alexandria_ui/features/shell/presentation/shell_empty_view.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:alexandria_ui/features/shell/presentation/two_line_row.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
+import '../../../support/dialog_ways_out.dart';
 import '../../../support/fake_bookmarks.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_collection_gateway.dart';
@@ -45,6 +53,8 @@ void main() {
     CollectionMembers? membersOutcome,
     Locale? locale,
     ThemeMode themeMode = ThemeMode.light,
+    Size size = const Size(1440, 1000),
+    List<CatalogFile>? files,
   }) async {
     final gateway = FakeCollectionGateway(collections: [collection])
       ..membersOutcome = membersOutcome
@@ -54,13 +64,13 @@ void main() {
     final container = await tester.pumpShell(
       locale: locale,
       themeMode: themeMode,
-      surfaceSize: const Size(1440, 1000),
+      surfaceSize: size,
       extraOverrides: <Override>[
         collectionGatewayProvider.overrideWithValue(gateway),
         catalogGatewayProvider.overrideWithValue(
           FakeCatalogGateway(
             listings: {
-              FileType.text: loadedDetails([aFile()]),
+              FileType.text: loadedDetails(files ?? [aFile()]),
             },
           ),
         ),
@@ -363,6 +373,313 @@ void main() {
           );
         },
       );
+    }
+  });
+
+  group('drawn from Bifrost', () {
+    /// Members named from short to long.
+    List<CollectionMember> mixed(int count) => [
+      for (var i = 0; i < count; i++)
+        CollectionMember(
+          uuid: 'f-$i',
+          name: i.isEven
+              ? 'Film ${i.toString().padLeft(2, '0')}.mkv'
+              : 'A member whose name is long enough to be cut at the end of '
+                    'its row, number ${i.toString().padLeft(2, '0')}.mkv',
+        ),
+    ];
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('GivenMembersWithLongAndShortNames_WhenListed'
+          '_ThenEveryRowHasOneHeight (text at ${scale}x)', (tester) async {
+        scaleTheText(tester, scale);
+        await openCollection(
+          tester,
+          membership: mixed(2),
+          size: Breakpoint.minimumWindowSize,
+        );
+
+        final rows = inScreen(find.byType(ListTile));
+        tester.expectOneHeight(rows, count: 2);
+        expect(
+          tester.getSize(rows.first).height,
+          TwoLineRow.heightIn(tester.element(rows.first)),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('GivenNoMembers_WhenDrawn_ThenItIsTheOneSentenceEmptyView', (
+      tester,
+    ) async {
+      await openCollection(tester);
+
+      tester.expectTheOneSentenceEmptyView(
+        CollectionsScreen,
+        messages(tester).collectionEmpty,
+      );
+    });
+
+    testWidgets(
+      'GivenMembersScrolledToTheirEnd_WhenDrawn_ThenTheLastRowEnds24PixelsAboveTheBodysEdge',
+      (tester) async {
+        final members = mixed(20);
+        await openCollection(
+          tester,
+          membership: members,
+          size: Breakpoint.minimumWindowSize,
+        );
+
+        await tester.expectTheLastRowEnds24PixelsAboveTheBody(
+          CollectionsScreen,
+          find
+              .ancestor(
+                of: inScreen(find.text(members.last.name)),
+                matching: find.byType(ListTile),
+              )
+              .first,
+        );
+      },
+    );
+
+    testWidgets(
+      'GivenAnItemTheCoreRefused_WhenTheReportIsDrawn_ThenItsLineIsAnIconBesideItsWords',
+      (tester) async {
+        final opened = await openCollection(tester);
+        opened.gateway.rejections[fileUuid] = ItemRejection.wrongKind;
+
+        await addItems(tester, ['Deep Blue Sea.md']);
+
+        tester.expectAFailuresLine(
+          CollectionsScreen,
+          messages(tester).collectionItemNotAdded(
+            'Deep Blue Sea.md',
+            messages(tester).collectionItemWrongKind,
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'GivenTheTrail_WhenDrawn_ThenItsChevronIsMutedAndALongNameIsCut',
+      (tester) async {
+        const long = Collection(
+          uuid: 'c-1',
+          name:
+              'A collection whose name is long enough to run past the end of '
+              'the trail at the minimum window, even at the normal size',
+          kind: CollectionKind.file,
+        );
+        await openCollection(
+          tester,
+          collection: long,
+          size: Breakpoint.minimumWindowSize,
+        );
+
+        expect(tester.takeException(), isNull);
+        final chevron = tester.widget<Icon>(
+          inScreen(find.byIcon(Icons.chevron_right)),
+        );
+        expect(
+          chevron.color,
+          BifrostColors.of(
+            tester.element(find.byType(CollectionsScreen)),
+          ).muted,
+        );
+        final name = tester.widget<Text>(inScreen(find.text(long.name)));
+        expect(name.maxLines, 1);
+        expect(name.overflow, TextOverflow.ellipsis);
+      },
+    );
+
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (state, members) in [
+        ('Listed', mixed(20)),
+        ('None', const <CollectionMember>[]),
+      ]) {
+        testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+            '_WhenMembersAre${state}_ThenNothingOverflows', (tester) async {
+          scaleTheText(tester, scale);
+          await openCollection(
+            tester,
+            membership: members,
+            size: Breakpoint.minimumWindowSize,
+          );
+
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+  });
+
+  group("the chooser, drawn as Bifrost's dialog", () {
+    /// Files named from short to long, sorted as the chooser lists them.
+    List<CatalogFile> many(int count) => [
+      for (var i = 0; i < count; i++)
+        aFile(
+          uuid: 'file-$i',
+          name: i.isEven
+              ? 'Note ${i.toString().padLeft(2, '0')}.md'
+              : 'Note ${i.toString().padLeft(2, '0')} whose name is long enough '
+                    'to run past the end of its row in the chooser.md',
+        ),
+    ];
+
+    /// Opens the chooser over the open collection.
+    Future<void> openChooser(WidgetTester tester) async {
+      await tester.tap(find.text(messages(tester).collectionAddItems));
+      await tester.pumpAndSettle();
+    }
+
+    Finder theDialog() => find.ancestor(
+      of: find.text(
+        lookupAppLocalizations(const Locale('en')).collectionAddChosen,
+      ),
+      matching: find.byType(AlertDialog),
+    );
+
+    Finder surface() =>
+        find.descendant(of: theDialog(), matching: find.byType(Material)).first;
+
+    Finder theList() =>
+        find.descendant(of: theDialog(), matching: find.byType(ListView));
+
+    Finder actions(WidgetTester tester) => find.descendant(
+      of: theDialog(),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is TextButton || widget is FilledButton,
+      ),
+    );
+
+    testWidgets('GivenManyItems_WhenTheChooserIsOpen'
+        '_ThenItsListScrollsInsideTheDialogAtItsPresentHeight', (tester) async {
+      await openCollection(
+        tester,
+        files: many(40),
+        size: const Size(1280, 800),
+      );
+      await openChooser(tester);
+
+      expect(theDialog(), findsOneWidget);
+      expect(
+        (tester.widget<AlertDialog>(theDialog()).title! as Text).data,
+        messages(tester).collectionAddItems,
+      );
+      expect(tester.getSize(surface()).width, BifrostSizes.dialogMax);
+      expect(tester.getSize(theList()).height, 420);
+      final list = tester.state<ScrollableState>(
+        find.descendant(of: theList(), matching: find.byType(Scrollable)),
+      );
+      expect(list.position.maxScrollExtent, greaterThan(0));
+      expect(inPicker(find.byType(CheckboxListTile)), findsWidgets);
+    });
+
+    // The plan's global constraint: the minimum window, text at 1.5× and 2×.
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+          '_WhenTheChooserIsOpenWithManyItems'
+          '_ThenItsTwoActionsStayInTheWindow', (tester) async {
+        scaleTheText(tester, scale);
+        await openCollection(
+          tester,
+          files: many(40),
+          size: Breakpoint.minimumWindowSize,
+        );
+        await openChooser(tester);
+
+        expect(tester.takeException(), isNull);
+        final window = Offset.zero & Breakpoint.minimumWindowSize;
+        final dialog = tester.getRect(surface());
+        expect(dialog.top, greaterThanOrEqualTo(window.top));
+        expect(dialog.bottom, lessThanOrEqualTo(window.bottom));
+        expect(actions(tester), findsNWidgets(2));
+        for (var i = 0; i < 2; i++) {
+          final rect = tester.getRect(actions(tester).at(i));
+          expect(rect.top, greaterThanOrEqualTo(window.top));
+          expect(rect.bottom, lessThanOrEqualTo(window.bottom));
+          expect(rect.right, lessThanOrEqualTo(window.right));
+        }
+        expect(tester.getSize(theList()).height, 420);
+      });
+    }
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('GivenItemsWithLongAndShortNames_WhenTheChooserIsOpen'
+          '_ThenEveryRowHasOneHeight (text at ${scale}x)', (tester) async {
+        scaleTheText(tester, scale);
+        await openCollection(
+          tester,
+          files: many(2),
+          size: Breakpoint.minimumWindowSize,
+        );
+        await openChooser(tester);
+
+        // One height, the theme's own for a one-line tile (not the
+        // pages' two-line row).
+        final rows = inPicker(find.byType(CheckboxListTile));
+        expect(rows, findsNWidgets(2));
+        expect(
+          tester.getSize(rows.at(0)).height,
+          tester.getSize(rows.at(1)).height,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('GivenNothingToOffer_WhenTheChooserIsOpen'
+        '_ThenItIsTheOneSentenceEmptyView', (tester) async {
+      await openCollection(tester, files: const []);
+      await openChooser(tester);
+
+      final view = inPicker(find.byType(ShellEmptyView));
+      expect(view, findsOneWidget);
+      expect(
+        tester.widget<ShellEmptyView>(view).message,
+        messages(tester).collectionNoCandidates,
+      );
+      expect(
+        tester
+            .getSize(
+              find.ancestor(of: view, matching: find.byType(ShellStateScroll)),
+            )
+            .height,
+        420,
+      );
+    });
+
+    // Review Focus 5: every way out adds nothing, and the focus is where it
+    // was (on the dialog, not on a control).
+    testWidgets('GivenTheChooser_WhenOpened_ThenNoControlHasTheFocus', (
+      tester,
+    ) async {
+      await openCollection(tester);
+      await openChooser(tester);
+
+      expect(FocusManager.instance.primaryFocus, isA<FocusScopeNode>());
+    });
+
+    for (final way in [...WayOut.values, null]) {
+      final by = way?.label ?? 'Cancel';
+      testWidgets('GivenTheChooserWithAnItemChosen_WhenLeftBy$by'
+          '_ThenItClosesAndNothingIsAdded', (tester) async {
+        final opened = await openCollection(tester);
+        await openChooser(tester);
+        await tester.tap(inPicker(find.text('Deep Blue Sea.md')));
+        await tester.pumpAndSettle();
+
+        if (way == null) {
+          await tester.tap(
+            inPicker(find.widgetWithText(TextButton, messages(tester).cancel)),
+          );
+          await tester.pumpAndSettle();
+        } else {
+          await leaveBy(tester, way);
+        }
+
+        expect(theDialog(), findsNothing);
+        expect(opened.gateway.added, isEmpty);
+        expect(find.byType(CollectionsScreen), findsOneWidget);
+      });
     }
   });
 }

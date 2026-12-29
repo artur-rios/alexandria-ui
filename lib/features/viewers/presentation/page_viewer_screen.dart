@@ -1,19 +1,22 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../catalog/domain/catalog_file.dart';
 import '../../editing/presentation/text_editor_screen.dart';
+import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/dialog_page.dart';
 import '../application/page_viewer_controller.dart';
 import '../domain/file_viewer.dart';
 import 'chromium_page.dart';
 import 'page_widget_factory.dart';
 import 'viewer_failure_view.dart';
+import 'viewer_notice.dart';
 
 /// The page viewer (UC-25, FR-VW-05, FR-VW-06).
 ///
@@ -60,42 +63,39 @@ class PageViewerScreen extends ConsumerWidget {
     final state = ref.watch(pageViewerControllerProvider);
     final file = state.target;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(file?.name ?? ''),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          tooltip: l10n.viewerClose,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        actions: [
-          // Step 4: a Markdown file may be switched into the editor. An HTML
-          // page may not — this application does not edit one (BR-06).
-          if (state.isEditable && file != null)
-            Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.sm),
-              child: TextButton.icon(
-                onPressed: () async {
-                  final navigator = Navigator.of(context);
-                  final target = CatalogFile(
-                    uuid: file.uuid,
-                    name: file.name,
-                    path: file.path,
-                    type: file.type,
-                  );
-
-                  navigator.pop();
-                  await TextEditorScreen.show(context, ref, target);
-                },
-                icon: const Icon(Icons.edit_note_outlined),
-                label: Text(l10n.editorOpen),
-              ),
-            ),
-        ],
+    return DialogPage(
+      compactBar: true,
+      inset: false,
+      title: Text(file?.name ?? ''),
+      leading: IconButton(
+        icon: const Icon(Icons.close),
+        tooltip: l10n.viewerClose,
+        onPressed: () => Navigator.of(context).pop(),
       ),
+      actions: [
+        // Step 4: a Markdown file may be switched into the editor. An HTML
+        // page may not — this application does not edit one (BR-06).
+        if (state.isEditable && file != null)
+          TextButton.icon(
+            onPressed: () async {
+              final navigator = Navigator.of(context);
+              final target = CatalogFile(
+                uuid: file.uuid,
+                name: file.name,
+                path: file.path,
+                type: file.type,
+              );
+
+              navigator.pop();
+              await TextEditorScreen.show(context, ref, target);
+            },
+            icon: const Icon(Icons.edit_note_outlined),
+            label: Text(l10n.editorOpen),
+          ),
+      ],
       body: switch (state.stage) {
         PageStage.closed => const SizedBox.shrink(),
-        PageStage.opening => const Center(child: CircularProgressIndicator()),
+        PageStage.opening => const ShellLoadingView(),
         PageStage.failed => ViewerFailureView(
           failure: state.failure ?? ViewerFailure.unreadable,
           name: file?.name ?? '',
@@ -115,6 +115,11 @@ class _Page extends ConsumerStatefulWidget {
 }
 
 class _PageState extends ConsumerState<_Page> {
+  /// The column the markup renderer sets a page in: a measure, as in the
+  /// e-book viewer, since a saved article running the width of a desktop
+  /// display is unreadable.
+  static const double _measure = 800;
+
   /// Why the engine did not draw this page, if it did not.
   ///
   /// Held here rather than asked again: once Chromium has failed on this
@@ -182,12 +187,10 @@ class _PageState extends ConsumerState<_Page> {
                       setState(() => _engineFailure = failure),
                 )
               : SingleChildScrollView(
-                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  padding: const EdgeInsets.all(BifrostSpace.s32),
                   child: Center(
                     child: ConstrainedBox(
-                      // A measure, as in the e-book viewer: a saved article
-                      // running the width of a desktop display is unreadable.
-                      constraints: const BoxConstraints(maxWidth: 800),
+                      constraints: const BoxConstraints(maxWidth: _measure),
                       child: HtmlWidget(
                         content.html,
                         // What the page's own relative references resolve
@@ -217,7 +220,6 @@ class _Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
 
     final message = switch (kind) {
       _NoticeKind.engineSandbox => l10n.pageEngineSandboxUnavailable,
@@ -226,36 +228,26 @@ class _Notice extends StatelessWidget {
       _NoticeKind.missingAssets => l10n.pageMissingAssets(detail ?? ''),
     };
 
-    return Container(
-      width: double.infinity,
-      color: theme.colorScheme.secondaryContainer,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.xs,
+    // Each notice keeps its own glyph, in the colour of what it is: the
+    // machine's sandbox and the script are things to know, the markup and the
+    // pictures are things the page lost.
+    return switch (kind) {
+      _NoticeKind.engineSandbox => ViewerNotice.information(
+        text: message,
+        icon: Icons.shield_outlined,
       ),
-      child: Row(
-        children: [
-          Icon(
-            switch (kind) {
-              _NoticeKind.engineSandbox => Icons.shield_outlined,
-              _NoticeKind.script => Icons.code_off_outlined,
-              _NoticeKind.malformed => Icons.warning_amber_outlined,
-              _NoticeKind.missingAssets => Icons.image_not_supported_outlined,
-            },
-            size: AppSpacing.md,
-            color: theme.colorScheme.onSecondaryContainer,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              message,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSecondaryContainer,
-              ),
-            ),
-          ),
-        ],
+      _NoticeKind.script => ViewerNotice.information(
+        text: message,
+        icon: Icons.code_off_outlined,
       ),
-    );
+      _NoticeKind.malformed => ViewerNotice.warning(
+        text: message,
+        icon: Icons.warning_amber_outlined,
+      ),
+      _NoticeKind.missingAssets => ViewerNotice.warning(
+        text: message,
+        icon: Icons.image_not_supported_outlined,
+      ),
+    };
   }
 }

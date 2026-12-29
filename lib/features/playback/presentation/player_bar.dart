@@ -1,11 +1,12 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../catalog/presentation/file_details_view.dart';
 import '../../catalog/presentation/music_display_name.dart';
+import '../../shell/presentation/icon_beside_text.dart';
 import '../application/audio_playback_state.dart';
 
 /// The music playing, docked at the bottom of the shell (libraries-only
@@ -29,16 +30,24 @@ class PlayerBar extends ConsumerWidget {
     final controller = ref.read(audioPlaybackControllerProvider.notifier);
     final current = state.current;
 
+    // No ground and no line of its own: it is drawn in the shell's footer,
+    // a panel of its own, whose surface its ink lands on.
     return Material(
-      color: theme.colorScheme.surfaceContainer,
+      type: MaterialType.transparency,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Divider(height: 1, thickness: 1),
+          // Decision 17: nothing playable is a failure, said in a line; a
+          // skipped track is a warning, its icon in the warning colour beside
+          // words in the bar's own.
           if (state.failure != null)
             _Notice(
-              message: l10n.playerNothingPlayable,
+              line: IconBesideText.error(
+                l10n.playerNothingPlayable,
+                style: theme.textTheme.bodySmall,
+                iconSize: BifrostSpace.s16,
+              ),
               action: TextButton(
                 onPressed: () => ref
                     .read(indexRunsControllerProvider.notifier)
@@ -47,16 +56,24 @@ class PlayerBar extends ConsumerWidget {
               ),
             )
           else if (state.skippedName case final String skipped)
-            _Notice(message: l10n.playerSkipped(skipped)),
+            _Notice(
+              line: IconBesideText(
+                text: l10n.playerSkipped(skipped),
+                icon: Icons.warning_amber,
+                colour: BifrostColors.of(context).warning,
+                style: theme.textTheme.bodySmall,
+                iconSize: BifrostSpace.s16,
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm,
+              horizontal: BifrostSpace.s16,
+              vertical: BifrostSpace.s8,
             ),
             child: Row(
               children: [
                 _Cover(state: state),
-                const SizedBox(width: AppSpacing.md),
+                const SizedBox(width: BifrostSpace.s16),
                 Expanded(
                   flex: 2,
                   child: current == null
@@ -79,7 +96,9 @@ class PlayerBar extends ConsumerWidget {
                                   by,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: BifrostColors.of(context).muted,
+                                  ),
                                 ),
                             ],
                           ),
@@ -102,7 +121,7 @@ class PlayerBar extends ConsumerWidget {
                       ? controller.next
                       : null,
                 ),
-                const SizedBox(width: AppSpacing.sm),
+                const SizedBox(width: BifrostSpace.s8),
                 Expanded(flex: 3, child: _Seek(state: state)),
                 IconButton(
                   tooltip: l10n.playerClose,
@@ -118,6 +137,8 @@ class PlayerBar extends ConsumerWidget {
   }
 }
 
+/// The loaded track's front cover, with Bifrost's cover corner; a track
+/// without one shows the theme's container with a muted note.
 class _Cover extends StatelessWidget {
   const _Cover({required this.state});
 
@@ -127,15 +148,16 @@ class _Cover extends StatelessWidget {
   Widget build(BuildContext context) {
     const size = 48.0;
     final cover = state.cover;
+    final colours = BifrostColors.of(context);
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: BorderRadius.circular(BifrostRadius.cover),
       child: SizedBox.square(
         dimension: size,
         child: cover == null
             ? ColoredBox(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                child: const Icon(Icons.music_note_outlined),
+                color: colours.container,
+                child: Icon(Icons.music_note_outlined, color: colours.muted),
               )
             : Image.memory(cover, fit: BoxFit.cover, gaplessPlayback: true),
       ),
@@ -157,10 +179,13 @@ class _Seek extends ConsumerWidget {
         : duration;
 
     String clock(Duration value) => formatDuration(value.inMilliseconds / 1000);
+    final times = theme.textTheme.bodySmall?.copyWith(
+      color: BifrostColors.of(context).muted,
+    );
 
     return Row(
       children: [
-        Text(clock(position), style: theme.textTheme.bodySmall),
+        Text(clock(position), style: times),
         Expanded(
           child: Slider(
             value: duration == null ? 0 : position.inMilliseconds.toDouble(),
@@ -174,44 +199,35 @@ class _Seek extends ConsumerWidget {
                       .seekTo(Duration(milliseconds: value.round())),
           ),
         ),
-        Text(
-          duration == null ? '–:––' : clock(duration),
-          style: theme.textTheme.bodySmall,
-        ),
+        Text(duration == null ? '–:––' : clock(duration), style: times),
       ],
     );
   }
 }
 
+/// A line above the bar's row: what happened to the queue, and the answer
+/// to it when there is one.
 class _Notice extends StatelessWidget {
-  const _Notice({required this.message, this.action});
+  const _Notice({required this.line, this.action});
 
-  final String message;
+  /// The line itself: an icon beside its words.
+  final Widget line;
+
   final Widget? action;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.sm,
-        AppSpacing.md,
-        0,
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.info_outline,
-            size: 18,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(child: Text(message, style: theme.textTheme.bodySmall)),
-          ?action,
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      BifrostSpace.s16,
+      BifrostSpace.s8,
+      BifrostSpace.s16,
+      0,
+    ),
+    child: Row(
+      children: [
+        Expanded(child: line),
+        ?action,
+      ],
+    ),
+  );
 }

@@ -1,18 +1,24 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/beside_a_field.dart';
 import '../../shell/presentation/confirmation_dialog.dart';
+import '../../shell/presentation/dialog_page.dart';
+import '../../shell/presentation/icon_beside_text.dart';
+import '../../shell/presentation/shell_empty_view.dart';
+import '../../shell/presentation/two_line_row.dart';
 import '../application/reading_lists_controller.dart';
 import '../application/reading_progress_editor.dart';
 import '../domain/counted_progress.dart';
 import '../domain/reading_list.dart';
+import 'tracked_list_card.dart';
 
 /// The reading-lists screen (UC-31, FR-TR-08 … FR-TR-11).
 ///
@@ -33,41 +39,41 @@ class ReadingListsScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final lists = ref.watch(readingListsControllerProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.readingListsTitle),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          tooltip: l10n.preferencesClose,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+    return DialogPage(
+      title: Text(l10n.readingListsTitle),
+      leading: IconButton(
+        icon: const Icon(Icons.close),
+        tooltip: l10n.preferencesClose,
+        onPressed: () => Navigator.of(context).pop(),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const _CreateField(),
-            const _Notice(),
-            const SizedBox(height: AppSpacing.md),
-            Expanded(
-              child: AsyncStateView(
-                value: lists,
-                onRetry: ref
-                    .read(readingListsControllerProvider.notifier)
-                    .reload,
-                isEmpty: (lists) => lists.isEmpty,
-                emptyBuilder: (context) =>
-                    Center(child: Text(l10n.readingListsNone)),
-                builder: (context, lists) => ListView.builder(
-                  itemCount: lists.length,
-                  itemBuilder: (context, index) =>
-                      _ReadingListTile(readingList: lists[index]),
-                ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _CreateField(),
+          const _Notice(),
+          const SizedBox(height: BifrostSpace.s16),
+          Expanded(
+            child: AsyncStateView(
+              value: lists,
+              onRetry: ref.read(readingListsControllerProvider.notifier).reload,
+              isEmpty: (lists) => lists.isEmpty,
+              emptyBuilder: (context) => ShellStateScroll(
+                child: ShellEmptyView(message: l10n.readingListsNone),
+              ),
+              // The cards stand apart by the list's own gap (Bifrost's cards
+              // have no margin), and the list ends with its last gap: the
+              // page runs to the window's edge.
+              builder: (context, lists) => ListView.separated(
+                padding: const EdgeInsets.only(bottom: BifrostSpace.s24),
+                itemCount: lists.length,
+                separatorBuilder: (context, index) =>
+                    const SizedBox(height: BifrostSpace.s8),
+                itemBuilder: (context, index) =>
+                    _ReadingListTile(readingList: lists[index]),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -120,9 +126,8 @@ class _CreateFieldState extends ConsumerState<_CreateField> {
             onSubmitted: (_) => unawaited(form.create()),
           ),
         ),
-        const SizedBox(width: AppSpacing.md),
-        Padding(
-          padding: const EdgeInsets.only(top: AppSpacing.sm),
+        const SizedBox(width: BifrostSpace.s16),
+        BesideAField(
           child: FilledButton.icon(
             onPressed: state.isCreating ? null : () => unawaited(form.create()),
             icon: const Icon(Icons.add),
@@ -141,7 +146,6 @@ class _Notice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final state = ref.watch(readingListsFormProvider);
     if (state.notice == ReadingListNotice.none) return const SizedBox.shrink();
 
@@ -154,15 +158,14 @@ class _Notice extends ConsumerWidget {
     };
 
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      padding: const EdgeInsets.only(top: BifrostSpace.s8),
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: IconBesideText.error(
               message,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+              style: Theme.of(context).textTheme.bodySmall,
+              iconSize: BifrostSpace.s16,
             ),
           ),
           TextButton(
@@ -185,26 +188,19 @@ class _ReadingListTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
 
-    return Card(
-      child: ExpansionTile(
-        title: Text(readingList.name),
-        subtitle: Text(l10n.readingListItemCount(readingList.items.length)),
-        trailing: IconButton(
-          tooltip: l10n.readingListDelete,
-          icon: const Icon(Icons.delete_outline),
-          onPressed: () => unawaited(_delete(context, ref)),
-        ),
-        children: [
-          if (readingList.items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Text(l10n.readingListEmpty),
-            )
-          else
-            for (final item in readingList.items)
-              _ItemTile(readingList: readingList, progress: item),
-        ],
+    return TrackedListCard(
+      name: readingList.name,
+      count: l10n.readingListItemCount(readingList.items.length),
+      trailing: IconButton(
+        tooltip: l10n.readingListDelete,
+        icon: const Icon(Icons.delete_outline),
+        onPressed: () => unawaited(_delete(context, ref)),
       ),
+      empty: l10n.readingListEmpty,
+      items: [
+        for (final item in readingList.items)
+          _ItemTile(readingList: readingList, progress: item),
+      ],
     );
   }
 
@@ -218,6 +214,7 @@ class _ReadingListTile extends ConsumerWidget {
       title: l10n.readingListDelete,
       message: l10n.readingListDeleteMessage(readingList.name),
       confirmLabel: l10n.readingListDelete,
+      destructive: true,
     );
     if (!confirmed) return;
 
@@ -245,8 +242,7 @@ class _ItemTile extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListTile(
-          dense: true,
+        TwoLineRow(
           leading: Icon(
             countsIssues
                 ? Icons.auto_stories_outlined
@@ -254,8 +250,12 @@ class _ItemTile extends ConsumerWidget {
           ),
           // The name comes from the catalog; a reading list carries only the
           // uuid the core tracks the item by.
-          title: Text(names[progress.itemUuid] ?? progress.itemUuid),
-          subtitle: Text(_progressLabel(l10n, countsIssues)),
+          name: Text(
+            names[progress.itemUuid] ?? progress.itemUuid,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          line: _progressLabel(l10n, countsIssues),
           onTap: () =>
               ref.read(readingProgressEditorProvider.notifier).open(progress),
           trailing: IconButton(
@@ -357,10 +357,10 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+        BifrostSpace.s24,
         0,
-        AppSpacing.md,
-        AppSpacing.md,
+        BifrostSpace.s16,
+        BifrostSpace.s16,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -388,7 +388,7 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
           // AF-01: issue fields belong to a comic series and are not shown for
           // a standalone book.
           if (widget.countsIssues) ...[
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: BifrostSpace.s8),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -405,7 +405,7 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
                     onSubmitted: (_) => _save(editor, state),
                   ),
                 ),
-                const SizedBox(width: AppSpacing.md),
+                const SizedBox(width: BifrostSpace.s16),
                 Expanded(
                   child: TextField(
                     controller: _total,
@@ -425,16 +425,15 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
           // AF-03 and AF-04: the core's reason, over progress it did not
           // change.
           if (state.rejection case final rejection?) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Text(
+            const SizedBox(height: BifrostSpace.s8),
+            IconBesideText.error(
               rejection.localizedMessage(l10n),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+              style: theme.textTheme.bodySmall,
+              iconSize: BifrostSpace.s16,
             ),
           ],
 
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: BifrostSpace.s8),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
@@ -442,7 +441,7 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
                 onPressed: state.isSaving ? null : editor.close,
                 child: Text(l10n.cancel),
               ),
-              const SizedBox(width: AppSpacing.sm),
+              const SizedBox(width: BifrostSpace.s8),
               FilledButton(
                 onPressed: state.isSaving
                     ? null

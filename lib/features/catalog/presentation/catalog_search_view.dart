@@ -1,11 +1,15 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../libraries/presentation/libraries_view.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/icon_beside_text.dart';
+import '../../shell/presentation/section_heading.dart';
+import '../../shell/presentation/shell_empty_view.dart';
+import '../../shell/presentation/two_line_row.dart';
 import '../application/search_controller.dart';
 import '../domain/catalog_file.dart';
 import '../domain/catalog_search.dart';
@@ -96,6 +100,7 @@ class _Matches extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final muted = BifrostColors.of(context).muted;
     final matches = searchResults(index.files, term);
 
     if (matches.isEmpty) {
@@ -116,23 +121,23 @@ class _Matches extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l10n.searchResultsFor(term), style: theme.textTheme.titleSmall),
-        // AF-03: what is shown is what could be read, and saying so is the
-        // difference between a partial answer and a wrong one.
+        // What the results answer: a caption to them, under the page's title.
+        Text(
+          l10n.searchResultsFor(term),
+          style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+        ),
         if (!index.isComplete)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.xs),
-            child: Text(
-              l10n.searchPartial,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
+          const Padding(
+            padding: EdgeInsets.only(top: BifrostSpace.s4),
+            child: _PartialNote(),
           ),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: BifrostSpace.s8),
 
         Expanded(
           child: ListView.builder(
+            // The last row ends clear of the panel's rounded edge, which the
+            // results otherwise run to.
+            padding: const EdgeInsets.only(bottom: BifrostSpace.s24),
             // One header plus its rows per type, built on demand: a search
             // across a large library is exactly where materializing
             // everything would hurt (FR-CT-10).
@@ -146,12 +151,9 @@ class _Matches extends StatelessWidget {
                 children: [
                   Padding(
                     padding: const EdgeInsets.symmetric(
-                      vertical: AppSpacing.sm,
+                      vertical: BifrostSpace.s8,
                     ),
-                    child: Text(
-                      type.label(l10n),
-                      style: theme.textTheme.labelLarge,
-                    ),
+                    child: SectionHeading(type.label(l10n)),
                   ),
                   for (final details in rows)
                     _ResultRow(
@@ -175,6 +177,9 @@ class _Matches extends StatelessWidget {
 /// A tap opens the file, the way a row in a library does (UC-13 main flow
 /// step 1): a result that cannot be opened from where it was found sends the
 /// owner off to look for it again.
+///
+/// A file's row, as a library draws one (`TwoLineRow`): a name over a small
+/// line, each cut with an ellipsis, and every row of the results one height.
 class _ResultRow extends ConsumerWidget {
   const _ResultRow({
     required this.details,
@@ -191,27 +196,21 @@ class _ResultRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-
     final file = details.file;
 
-    return ListTile(
+    return TwoLineRow(
       onTap: () => openFile(context, ref, file, shown: shown),
       leading: const Icon(Icons.insert_drive_file_outlined),
       // The term is marked in the name the row shows; marking a name the row
       // does not show would point at nothing.
-      title: _Highlighted(text: displayName(file), term: term),
+      name: _Highlighted(text: displayName(file), term: term),
+      line: file.path,
       // Says where a hit lives when it lives in a library. Without it the
       // row is a puzzle: a library's files are browsed in its folders, so the
       // library is where the owner goes to find this one again (FR-CT-16).
       trailing: details.libraryUuid == null
           ? null
           : _LibraryTag(uuid: details.libraryUuid!),
-      subtitle: Text(
-        file.path,
-        style: theme.textTheme.bodySmall,
-        overflow: TextOverflow.ellipsis,
-      ),
     );
   }
 }
@@ -238,12 +237,14 @@ class _LibraryTag extends ConsumerWidget {
         .firstOrNull;
 
     return Chip(
-      avatar: const Icon(Icons.folder_special_outlined, size: 16),
+      avatar: const Icon(Icons.folder_special_outlined, size: BifrostSpace.s16),
       label: Text(
         named == null
             ? l10n.searchInALibrary
             : l10n.searchInLibrary(named.name),
         style: theme.textTheme.labelSmall,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
       visualDensity: VisualDensity.compact,
     );
@@ -259,32 +260,45 @@ class _Highlighted extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final range = highlightRange(text, term);
+    final accent = BifrostColors.of(context).accent;
 
     // Matched on its path rather than its name: there is nothing in the name
     // to mark, and inventing a mark would point at the wrong thing.
-    if (range == null) return Text(text);
+    if (range == null) {
+      return Text(text, maxLines: 1, overflow: TextOverflow.ellipsis);
+    }
 
     return Text.rich(
       TextSpan(
         children: [
           TextSpan(text: text.substring(0, range.start)),
+          // Underlined as well as in the accent, so the mark is not told by
+          // colour alone. Not bold: the name is drawn in the list tile's
+          // title style, which is bold already.
           TextSpan(
             text: text.substring(range.start, range.end),
             style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: theme.colorScheme.primary,
+              color: accent,
+              decoration: TextDecoration.underline,
+              decorationColor: accent,
             ),
           ),
           TextSpan(text: text.substring(range.end)),
         ],
       ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
   }
 }
 
 /// Nothing matched (AF-01, FR-CT-09).
+///
+/// One sentence with no title, so the shell's one-sentence empty view. A
+/// partial answer adds its note after the sentence, centred under the view
+/// in the same scroll: it says something about the answer, not something to
+/// do, so it is not the view's action.
 class _NoMatches extends StatelessWidget {
   const _NoMatches({required this.term, required this.isComplete});
 
@@ -293,80 +307,80 @@ class _NoMatches extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final view = ShellEmptyView(
+      message: AppLocalizations.of(context).searchNoResults(term),
+      icon: Icons.search_off_outlined,
+    );
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.search_off_outlined,
-              size: AppSpacing.xxl,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              l10n.searchNoResults(term),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            if (!isComplete) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                l10n.searchPartial,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+    return ShellStateScroll(
+      child: isComplete
+          ? view
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                view,
+                Padding(
+                  // Within the view's own margins, under its last gap.
+                  padding: const EdgeInsets.fromLTRB(
+                    BifrostSpace.s24,
+                    0,
+                    BifrostSpace.s24,
+                    BifrostSpace.s24,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: BifrostSizes.formMax,
+                    ),
+                    // As wide as its words, so that it is centred as the
+                    // sentence above it is.
+                    child: const IntrinsicWidth(child: _PartialNote()),
+                  ),
                 ),
-              ),
-            ],
-          ],
-        ),
-      ),
+              ],
+            ),
+    );
+  }
+}
+
+/// Some of the catalog could not be read, so the answer may be partial
+/// (AF-03): what is shown is what could be read, and saying so is the
+/// difference between a partial answer and a wrong one.
+class _PartialNote extends StatelessWidget {
+  const _PartialNote();
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = BifrostColors.of(context).muted;
+
+    return IconBesideText(
+      text: AppLocalizations.of(context).searchPartial,
+      icon: Icons.info_outline,
+      colour: muted,
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted),
+      iconSize: BifrostSpace.s16,
     );
   }
 }
 
 /// The catalog holds nothing to search (AF-04).
+///
+/// One sentence with no title, so the shell's one-sentence empty view, with
+/// the way to add a library under it.
 class _NothingCatalogued extends ConsumerWidget {
   const _NothingCatalogued();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.inbox_outlined,
-              size: AppSpacing.xxl,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              l10n.catalogEmptyFirstRun,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            FilledButton.icon(
-              onPressed: () => openLibrariesAndAdd(context, ref),
-              icon: const Icon(Icons.folder_outlined),
-              label: Text(l10n.libraryAdd),
-            ),
-          ],
+    return ShellStateScroll(
+      child: ShellEmptyView(
+        message: l10n.catalogEmptyFirstRun,
+        icon: Icons.inbox_outlined,
+        action: FilledButton.icon(
+          onPressed: () => openLibrariesAndAdd(context, ref),
+          icon: const Icon(Icons.folder_outlined),
+          label: Text(l10n.libraryAdd),
         ),
       ),
     );

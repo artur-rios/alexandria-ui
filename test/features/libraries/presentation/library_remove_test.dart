@@ -8,10 +8,12 @@ import 'package:alexandria_ui/features/indexing/domain/index_run.dart';
 import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/libraries/domain/library_gateway.dart';
 import 'package:alexandria_ui/features/libraries/presentation/libraries_view.dart';
+import 'package:alexandria_ui/features/shell/presentation/confirmation_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_ways_out.dart';
 import '../../../support/fake_index_gateway.dart';
 import '../../../support/fake_library_gateway.dart';
 import '../../../support/in_memory_settings_store.dart';
@@ -174,4 +176,43 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'GivenALibrary_WhenItsRemovalIsAsked_ThenTheConfirmationIsDestructive',
+    (tester) async {
+      // Decision 19: removing a library deletes its records.
+      await openLibraries(tester);
+
+      await askToRemove(tester);
+
+      expect(
+        tester
+            .widget<ConfirmationDialog>(find.byType(ConfirmationDialog))
+            .destructive,
+        isTrue,
+      );
+    },
+  );
+
+  // Review Focus 5: a question left without an answer is a no.
+  for (final way in WayOut.values) {
+    testWidgets('GivenAConfirmationOfARemoval_WhenLeftByThe${way.label}'
+        '_ThenTheAnswerIsNo', (tester) async {
+      final gateway = await openLibraries(tester);
+
+      await askToRemove(tester);
+      await leaveBy(tester, way);
+
+      expect(find.byType(ConfirmationDialog), findsNothing);
+      expect(gateway.removed, isEmpty);
+      expect(
+        find.descendant(
+          of: find.byType(LibrariesView),
+          matching: find.text('Course'),
+        ),
+        findsOneWidget,
+        reason: 'the library is still there',
+      );
+    });
+  }
 }

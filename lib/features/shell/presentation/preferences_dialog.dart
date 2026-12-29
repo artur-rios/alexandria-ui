@@ -1,14 +1,17 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../updates/application/update_state.dart';
 import '../../updates/domain/install_kind.dart';
 import '../../updates/presentation/update_dialog.dart';
+import 'form_dialog_content.dart';
+import 'icon_beside_text.dart';
+import 'section_heading.dart';
 
 /// The preferences dialog (UC-39, FR-UX-04, FR-UX-05, FR-UX-12).
 ///
@@ -19,15 +22,21 @@ import '../../updates/presentation/update_dialog.dart';
 /// Nothing here has an apply or a cancel. Each choice takes effect the moment
 /// it is made (steps 3 and 5), so [preferencesClose] closes a dialog whose
 /// work is already done.
+///
+/// Bifrost's dialog, a form's width (Decision 20); it scrolls at the
+/// minimum window, its Close kept in view (NFR-07).
 class PreferencesDialog extends ConsumerWidget {
   /// Creates the dialog.
   const PreferencesDialog({super.key});
 
   /// Presents the dialog over [context].
-  static Future<void> show(BuildContext context) => showDialog<void>(
-    context: context,
-    builder: (context) => const PreferencesDialog(),
-  );
+  ///
+  /// Left by the barrier, by Escape and by Close, as before.
+  static Future<void> show(BuildContext context) =>
+      showBifrostDialogRoute<void>(
+        context: context,
+        builder: (context) => const PreferencesDialog(),
+      );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,101 +44,95 @@ class PreferencesDialog extends ConsumerWidget {
     final preferences = ref.watch(preferencesControllerProvider);
     final controller = ref.read(preferencesControllerProvider.notifier);
 
-    return AlertDialog(
-      title: Text(l10n.preferencesTitle),
-      content: SingleChildScrollView(
-        child: ConstrainedBox(
-          // Bounded so the dialog does not stretch across a wide display, and
-          // scrollable so it stays usable at the minimum window height
-          // (NFR-07).
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (preferences.lastChangeUnsaved) ...[
-                _UnsavedNotice(message: l10n.preferencesUnsaved),
-                const SizedBox(height: AppSpacing.md),
-              ],
+    return BifrostDialogLayout(
+      title: l10n.preferencesTitle,
+      content: FormDialogContent(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (preferences.lastChangeUnsaved) ...[
+              _UnsavedNotice(message: l10n.preferencesUnsaved),
+              const SizedBox(height: BifrostSpace.s16),
+            ],
 
-              _GroupLabel(l10n.preferencesThemeLabel),
-              RadioGroup<ThemeMode>(
-                groupValue: preferences.themeMode,
-                onChanged: (mode) =>
-                    mode == null ? null : controller.setThemeMode(mode),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final option in _ThemeOption.values)
-                      RadioListTile<ThemeMode>(
-                        value: option.mode,
-                        title: Text(option.label(l10n)),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                  ],
-                ),
+            _GroupLabel(l10n.preferencesThemeLabel),
+            RadioGroup<ThemeMode>(
+              groupValue: preferences.themeMode,
+              onChanged: (mode) =>
+                  mode == null ? null : controller.setThemeMode(mode),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final option in _ThemeOption.values)
+                    RadioListTile<ThemeMode>(
+                      value: option.mode,
+                      title: Text(option.label(l10n)),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                ],
               ),
+            ),
 
-              const SizedBox(height: AppSpacing.md),
-              _GroupLabel(l10n.preferencesLanguageLabel),
-              // Keyed by a tag rather than by the nullable locale itself:
-              // "follow the system" is `null`, and a null group value would
-              // make every option read as unselected.
-              RadioGroup<String>(
-                groupValue: _LanguageOption.tagOf(preferences.locale),
-                onChanged: (tag) => tag == null
-                    ? null
-                    : controller.setLocale(_LanguageOption.byTag(tag).locale),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final option in _LanguageOption.values)
-                      RadioListTile<String>(
-                        value: option.tag,
-                        title: Text(option.label(l10n)),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                  ],
-                ),
+            const SizedBox(height: BifrostSpace.s16),
+            _GroupLabel(l10n.preferencesLanguageLabel),
+            // Keyed by a tag rather than by the nullable locale itself:
+            // "follow the system" is `null`, and a null group value would
+            // make every option read as unselected.
+            RadioGroup<String>(
+              groupValue: _LanguageOption.tagOf(preferences.locale),
+              onChanged: (tag) => tag == null
+                  ? null
+                  : controller.setLocale(_LanguageOption.byTag(tag).locale),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final option in _LanguageOption.values)
+                    RadioListTile<String>(
+                      value: option.tag,
+                      title: Text(option.label(l10n)),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                ],
               ),
+            ),
 
-              // Hidden for the Flatpak, which has no network permission and
-              // never checks (update-check design §1).
-              if (ref.read(installKindProbeProvider).detect() !=
-                  InstallKind.flatpak) ...[
-                const SizedBox(height: AppSpacing.md),
-                SwitchListTile(
-                  title: Text(l10n.updatesCheckLabel),
-                  subtitle: Text(l10n.updatesCheckDescription),
-                  value: preferences.checksForUpdates,
-                  contentPadding: EdgeInsets.zero,
-                  onChanged: (value) =>
-                      unawaited(controller.setChecksForUpdates(value)),
-                ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton(
-                    onPressed: () => _checkNow(context, ref),
-                    child: Text(l10n.updatesCheckNow),
-                  ),
-                ),
-              ],
-
-              const SizedBox(height: AppSpacing.md),
-              // No `_GroupLabel` here: a group of one control restating its
-              // own name in a label above it would be the same redundancy
-              // this fixes, only moved rather than removed. The switch names
-              // itself.
+            // Hidden for the Flatpak, which has no network permission and
+            // never checks (update-check design §1).
+            if (ref.read(installKindProbeProvider).detect() !=
+                InstallKind.flatpak) ...[
+              const SizedBox(height: BifrostSpace.s16),
               SwitchListTile(
-                title: Text(l10n.startupRecheckLabel),
-                subtitle: Text(l10n.startupRecheckDescription),
-                value: preferences.rechecksAtStartup,
+                title: Text(l10n.updatesCheckLabel),
+                subtitle: Text(l10n.updatesCheckDescription),
+                value: preferences.checksForUpdates,
                 contentPadding: EdgeInsets.zero,
                 onChanged: (value) =>
-                    unawaited(controller.setRechecksAtStartup(value)),
+                    unawaited(controller.setChecksForUpdates(value)),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton(
+                  onPressed: () => _checkNow(context, ref),
+                  child: Text(l10n.updatesCheckNow),
+                ),
               ),
             ],
-          ),
+
+            const SizedBox(height: BifrostSpace.s16),
+            // No heading here: a group of one control restating its
+            // own name in a label above it would be the same redundancy
+            // this fixes, only moved rather than removed. The switch names
+            // itself.
+            SwitchListTile(
+              title: Text(l10n.startupRecheckLabel),
+              subtitle: Text(l10n.startupRecheckDescription),
+              value: preferences.rechecksAtStartup,
+              contentPadding: EdgeInsets.zero,
+              onChanged: (value) =>
+                  unawaited(controller.setRechecksAtStartup(value)),
+            ),
+          ],
         ),
       ),
       actions: [
@@ -146,7 +149,8 @@ class PreferencesDialog extends ConsumerWidget {
   }
 }
 
-/// The heading above a group of options.
+/// The heading above a group of options: a section's heading, in the text
+/// colour.
 class _GroupLabel extends StatelessWidget {
   const _GroupLabel(this.text);
 
@@ -154,12 +158,16 @@ class _GroupLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-    child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+    padding: const EdgeInsets.only(bottom: BifrostSpace.s4),
+    child: SectionHeading(text),
   );
 }
 
 /// What AF-02 tells the owner: applied, but not remembered.
+///
+/// A warning, not a failure: the choice did apply. Its icon is the warning
+/// glyph in the warning colour, beside words in the container's own text
+/// colour, so the box's colour does not carry it alone.
 class _UnsavedNotice extends StatelessWidget {
   const _UnsavedNotice({required this.message});
 
@@ -170,28 +178,19 @@ class _UnsavedNotice extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.sm),
+      padding: const EdgeInsets.all(BifrostSpace.s8),
       decoration: BoxDecoration(
         color: theme.colorScheme.errorContainer,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(BifrostRadius.field),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            Icons.warning_amber_outlined,
-            color: theme.colorScheme.onErrorContainer,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              message,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onErrorContainer,
-              ),
-            ),
-          ),
-        ],
+      child: IconBesideText(
+        text: message,
+        icon: Icons.warning_amber,
+        colour: BifrostColors.of(context).warning,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onErrorContainer,
+        ),
+        iconSize: BifrostSpace.s16,
       ),
     );
   }
@@ -259,9 +258,14 @@ enum _LanguageOption {
 
 /// "Check now": asks for the latest release and says what it found, or
 /// opens the update prompt over this dialog when there is one.
+///
+/// The two answers are toasts (Decision 18) through the messenger the
+/// dialog reaches, the shell's: drawn in the shell, under the dialog's
+/// barrier, where the snack bars were. An answer that comes once the dialog
+/// has closed is not said here, as before: the prompt's host still offers an
+/// update.
 Future<void> _checkNow(BuildContext context, WidgetRef ref) async {
   final l10n = AppLocalizations.of(context);
-  final messenger = ScaffoldMessenger.of(context);
 
   await ref.read(updateControllerProvider.notifier).checkNow();
   if (!context.mounted) return;
@@ -270,10 +274,10 @@ Future<void> _checkNow(BuildContext context, WidgetRef ref) async {
     case UpdateAvailable():
       await UpdateDialog.show(context, ref);
     case UpdateUpToDate():
-      messenger.showSnackBar(SnackBar(content: Text(l10n.updatesUpToDate)));
+      BifrostToast.show(context, l10n.updatesUpToDate);
       ref.read(updateControllerProvider.notifier).dismiss();
     case UpdateCheckFailed():
-      messenger.showSnackBar(SnackBar(content: Text(l10n.updatesCheckFailed)));
+      BifrostToast.show(context, l10n.updatesCheckFailed);
       ref.read(updateControllerProvider.notifier).dismiss();
     default:
       break;

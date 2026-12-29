@@ -139,6 +139,39 @@ void main() {
       expect(opened.lifecycle.purged, isEmpty);
     });
 
+    testWidgets(
+      'GivenARecord_WhenAPurgeIsAsked_ThenTheConfirmationIsDestructive',
+      (tester) async {
+        // Decision 19: the record goes for good.
+        await openDeleted(tester, file: elapsed);
+
+        await askToPurge(tester);
+
+        expect(
+          tester
+              .widget<ConfirmationDialog>(find.byType(ConfirmationDialog))
+              .destructive,
+          isTrue,
+        );
+      },
+    );
+
+    testWidgets(
+      'GivenAFileRecord_WhenAPurgeIsAsked_ThenTheNoticeOnDiskIsAReassurance',
+      (tester) async {
+        // The file on disk is not removed: said as a reassurance, not a failure.
+        await openDeleted(tester, file: elapsed);
+
+        await askToPurge(tester);
+
+        final notice = tester
+            .widget<ConfirmationDialog>(find.byType(ConfirmationDialog))
+            .fileOnDiskNotice!;
+        expect(notice.words, messages(tester).purgeRecordOnDisk);
+        expect(notice.kind, NoticeKind.reassurance);
+      },
+    );
+
     // Steps 3 to 6.
     testWidgets('GivenTheConfirmation_WhenItIsAccepted_ThenTheCoreIsCalled', (
       tester,

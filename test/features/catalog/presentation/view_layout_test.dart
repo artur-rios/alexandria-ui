@@ -7,8 +7,11 @@ import 'package:alexandria_ui/features/catalog/domain/view_layout.dart';
 import 'package:alexandria_ui/features/catalog/presentation/file_tiles.dart';
 import 'package:alexandria_ui/features/libraries/domain/library.dart';
 import 'package:alexandria_ui/features/libraries/domain/library_gateway.dart';
+import 'package:alexandria_ui/features/libraries/presentation/library_view.dart';
 import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
+import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -180,6 +183,42 @@ void main() {
       expect(find.text('/home/owner/videos/Interstellar.mp4'), findsNothing);
     });
 
+    testWidgets(
+      'GivenASubstitutedLayout_WhenTheToolbarIsDrawn_ThenItsNoticeIsMutedWithAnInformationIcon',
+      (tester) async {
+        await openListing(tester, surfaceSize: Breakpoint.minimumWindowSize);
+
+        await chooseLayout(tester, ViewLayout.detailedList);
+
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(ShellScreen)),
+        );
+        final notice = find.widgetWithText(
+          IconBesideText,
+          l10n.layoutSubstituted,
+        );
+        expect(notice, findsOneWidget);
+        final muted = BifrostColors.of(tester.element(notice)).muted;
+        final drawn = tester.widget<IconBesideText>(notice);
+        expect(drawn.icon, Icons.info_outline);
+        expect(drawn.colour, muted);
+        expect(
+          tester
+              .widget<RichText>(
+                find.descendant(
+                  of: find.text(l10n.layoutSubstituted),
+                  matching: find.byType(RichText),
+                ),
+              )
+              .text
+              .style
+              ?.color,
+          muted,
+          reason: 'the words are muted as well as the icon',
+        );
+      },
+    );
+
     testWidgets('GivenAFittingLayout_WhenDrawn_ThenNoSubstitutionIsClaimed', (
       tester,
     ) async {
@@ -192,6 +231,61 @@ void main() {
       );
       expect(find.text(l10n.layoutSubstituted), findsNothing);
     });
+  });
+
+  // Decision 2: in the floating shell the listing is the window less three
+  // 8 px gaps, the menu and twice the page inset. The detailed list's floor
+  // stays 900, so it is offered from 1028 px (it was from 1029).
+  group('the listing in the floating shell (Decision 2)', () {
+    testWidgets(
+      'GivenAWindow1028Wide_WhenALibraryIsOpen_ThenTheDetailedListIsOffered',
+      (tester) async {
+        await openListing(tester, surfaceSize: const Size(1028, 800));
+
+        await chooseLayout(tester, ViewLayout.detailedList);
+
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(ShellScreen)),
+        );
+        expect(tester.getSize(find.byType(LibraryView)).width, 900);
+        expect(find.text(l10n.layoutSubstituted), findsNothing);
+        expect(
+          find.text('/home/owner/videos/Interstellar.mp4'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'GivenAWindow1027Wide_WhenTheDetailedListIsChosen_ThenItIsSubstituted',
+      (tester) async {
+        await openListing(tester, surfaceSize: const Size(1027, 800));
+
+        await chooseLayout(tester, ViewLayout.detailedList);
+
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(ShellScreen)),
+        );
+        expect(tester.getSize(find.byType(LibraryView)).width, 899);
+        expect(find.text(l10n.layoutSubstituted), findsOneWidget);
+      },
+    );
+
+    for (final (width, listing) in [
+      (1024.0, 896.0),
+      (1280.0, 1080.0),
+      (1600.0, 1240.0),
+    ]) {
+      testWidgets(
+        'GivenEachTier_WhenALibraryIsOpen_ThenTheListingIsTheWindowLess128Then200Then360'
+        ' (${width.toInt()})',
+        (tester) async {
+          await openListing(tester, surfaceSize: Size(width, 900));
+
+          expect(tester.getSize(find.byType(LibraryView)).width, listing);
+        },
+      );
+    }
   });
 
   group('what the detailed list adds', () {

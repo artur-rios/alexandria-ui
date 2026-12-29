@@ -2,6 +2,8 @@ import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
 import 'package:alexandria_ui/core/theme/breakpoints.dart';
 import 'package:alexandria_ui/features/catalog/presentation/catalog_search_view.dart';
+import 'package:alexandria_ui/features/libraries/domain/library.dart';
+import 'package:alexandria_ui/features/libraries/presentation/library_view.dart';
 import 'package:alexandria_ui/features/libraries/presentation/libraries_view.dart';
 import 'package:alexandria_ui/features/lifecycle/presentation/missing_files_screen.dart';
 import 'package:alexandria_ui/features/shell/domain/shell_destination.dart';
@@ -12,11 +14,14 @@ import 'package:alexandria_ui/features/shell/presentation/settings_menu.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_menu_bar.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_navigation_panel.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
 import '../../../support/fake_folder_picker.dart';
+import '../../../support/fake_library_gateway.dart';
 import '../../../support/shell_harness.dart';
 
 /// The shell's menu bar (UC-37 main flow step 1, UC-39, FR-UX-01, FR-UX-02).
@@ -378,13 +383,14 @@ void main() {
     // height and whether the field actually shares the menus' row rather
     // than being pushed onto one of its own.
     //
-    // Material lays out a labelled `TextField` at 48 logical pixels tall,
-    // and `ShellMenuBar` wraps its row in `AppSpacing.xs` (4) of padding on
-    // each side, so a bar doing its job sits at 56. 64 is the ceiling used
-    // below: 8 pixels of slack for font-metric variance across platforms,
-    // not so much slack that a genuinely broken layout — the field wrapping
-    // under the menu row and roughly doubling the bar's height — would pass
-    // unnoticed.
+    // Bifrost draws a labelled `TextField` `BifrostSizes.control` (44)
+    // logical pixels tall, and the menus' triggers 48 (Material's own
+    // minimum for a menu button, which Bifrost's theme leaves as it is);
+    // `ShellMenuBar` puts `BifrostSpace.s8` (8) of padding above and below
+    // the tallest of them, so a bar doing its job sits at 64. 64 is the
+    // ceiling used below: no slack left, and far from the height of a
+    // genuinely broken layout — the field wrapping under the menu row and
+    // roughly doubling the bar's height.
     const maxBarHeight = 64.0;
 
     Future<void> expectTheBarFitsInOneRow(WidgetTester tester) async {
@@ -422,5 +428,235 @@ void main() {
         await expectTheBarFitsInOneRow(tester);
       },
     );
+  });
+
+  group('the page\'s bar (Decision 3)', () {
+    Finder inBar(Finder finder) =>
+        find.descendant(of: find.byType(ShellMenuBar), matching: finder);
+
+    /// The page inset at [width], where the bar's row starts and ends.
+    double insetAt(double width) => Breakpoint.of(width).pageInset;
+
+    for (final (where, search) in [
+      ('Home', false),
+      ('Bookmarks', false),
+      ('ASearch', true),
+    ]) {
+      testWidgets(
+        'GivenHomeBookmarksOrASearch_WhenTheBarIsDrawn_ThenItsTitleIsTheDestinationsNameInTheHeadlineStyle'
+        ' ($where)',
+        (tester) async {
+          await tester.pumpShell();
+          final l10n = localizations(tester);
+          final String title;
+          switch (where) {
+            case 'Bookmarks':
+              await tester.goTo(const BookmarksDestination());
+              title = l10n.destinationBookmarks;
+            case _ when search:
+              // A search over a library is headed by the library's name.
+              await tester.openLibrary(shelf);
+              await tester.enterText(find.byType(CatalogSearchField), 'any');
+              await tester.pumpAndSettle();
+              title = shelf.name;
+            case _:
+              title = l10n.destinationHome;
+          }
+
+          expect(
+            find.descendant(
+              of: find.byType(ShellContentArea),
+              matching: find.text(title),
+            ),
+            findsOneWidget,
+          );
+          expect(inBar(find.text(title)), findsOneWidget);
+          final context = tester.element(find.byType(ShellMenuBar));
+          final headline = Theme.of(context).textTheme.headlineSmall!;
+          final style = tester.widget<Text>(inBar(find.text(title))).style!;
+          expect(style.fontSize, headline.fontSize);
+          expect(style.fontWeight, headline.fontWeight);
+          expect(style.color, BifrostColors.of(context).text);
+        },
+      );
+    }
+
+    testWidgets(
+      'GivenALibrary_WhenTheBarIsDrawn_ThenItCarriesNoTitleAndTheHeaderCarriesTheName',
+      (tester) async {
+        await tester.pumpShell();
+        await tester.openLibrary(shelf);
+
+        expect(inBar(find.text(shelf.name)), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(LibraryHeader),
+            matching: find.text(shelf.name),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(ShellContentArea),
+            matching: find.text(shelf.name),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    for (final width in const [1024.0, 1280.0, 1700.0]) {
+      testWidgets(
+        'GivenTheBar_WhenDrawnAtEachTier_ThenTheFieldAndTheMenusAreAtItsEndInThatOrder'
+        ' (${width.toInt()})',
+        (tester) async {
+          await tester.pumpShell(surfaceSize: Size(width, 800));
+          final l10n = localizations(tester);
+
+          final bar = tester.getRect(find.byType(ShellMenuBar));
+          final title = tester.getRect(inBar(find.text(l10n.destinationHome)));
+          final field = tester.getRect(find.byType(CatalogSearchField));
+          final library = tester.getRect(find.byType(LibraryMenu));
+          final settings = tester.getRect(find.byType(SettingsMenu));
+          expect(title.left, bar.left + insetAt(width));
+          expect(title.right, lessThanOrEqualTo(field.left));
+          expect(field.right, lessThanOrEqualTo(library.left));
+          expect(library.right, lessThanOrEqualTo(settings.left));
+          expect(settings.right, closeTo(bar.right - insetAt(width), 0.5));
+
+          // The menus keep one place whatever the title and the field.
+          for (final destination in [
+            const BookmarksDestination(),
+            LibraryDestination(shelf.uuid),
+          ]) {
+            if (destination is LibraryDestination) {
+              await tester.openLibrary(shelf);
+            } else {
+              await tester.goTo(destination);
+            }
+            expect(
+              tester.getRect(find.byType(SettingsMenu)).right,
+              settings.right,
+              reason: '$destination',
+            );
+            expect(
+              tester.getRect(find.byType(LibraryMenu)).left,
+              library.left,
+              reason: '$destination',
+            );
+          }
+        },
+      );
+    }
+
+    testWidgets(
+      'GivenTheBar_WhenMeasuredAtEachTier_ThenItIsOneRowOfTheSameHeightAtMost64',
+      (tester) async {
+        final heights = <double>[];
+        for (final width in const [1024.0, 1280.0, 1700.0]) {
+          await tester.pumpShell(surfaceSize: Size(width, 800));
+          final l10n = localizations(tester);
+
+          final bar = tester.getRect(find.byType(ShellMenuBar));
+          heights.add(bar.height);
+          final row = [
+            tester.getRect(inBar(find.text(l10n.destinationHome))),
+            tester.getRect(find.byType(CatalogSearchField)),
+            tester.getRect(find.byType(LibraryMenu)),
+            tester.getRect(find.byType(SettingsMenu)),
+          ];
+          for (final a in row) {
+            for (final b in row) {
+              expect(a.top, lessThan(b.bottom), reason: 'one row at $width');
+            }
+          }
+        }
+
+        debugPrint('the bar\'s height at 1024, 1280 and 1700: $heights');
+        expect(heights.toSet(), hasLength(1));
+        expect(heights.first, lessThanOrEqualTo(64));
+        expect(
+          heights.first,
+          greaterThanOrEqualTo(BifrostSizes.control + 2 * BifrostSpace.s8),
+        );
+      },
+    );
+
+    testWidgets(
+      'GivenALongTitleAtTheMinimumWindow_WhenASearchIsShown_ThenTheTitleIsCutAndNothingOverflows',
+      (tester) async {
+        const long = Library(
+          uuid: 'lib-long',
+          name:
+              'Scanned letters, postcards and family papers from the '
+              'nineteen-seventies and the decades either side of them',
+          rootPath: '/papers',
+        );
+        await tester.pumpShell(
+          surfaceSize: Breakpoint.minimumWindowSize,
+          extraOverrides: [
+            libraryGatewayProvider.overrideWithValue(
+              FakeLibraryGateway(libraries: const [long]),
+            ),
+          ],
+        );
+        await tester.openLibrary(long);
+        await tester.enterText(find.byType(CatalogSearchField), 'any');
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        final title = inBar(find.text(long.name));
+        expect(title, findsOneWidget);
+        final text = tester.widget<Text>(title);
+        expect(text.maxLines, 1);
+        expect(text.overflow, TextOverflow.ellipsis);
+        expect(
+          tester
+              .renderObject<RenderParagraph>(
+                find.descendant(of: title, matching: find.byType(RichText)),
+              )
+              .didExceedMaxLines,
+          isTrue,
+        );
+        expect(
+          tester.getRect(title).right,
+          lessThanOrEqualTo(
+            tester.getRect(find.byType(CatalogSearchField)).left,
+          ),
+        );
+      },
+    );
+
+    for (final (name, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      testWidgets(
+        'GivenTextAt${name}ItsSize_WhenTheBarIsDrawnAtTheMinimumWindow_ThenItGrowsAndNothingOverflows',
+        (tester) async {
+          await tester.pumpShell(surfaceSize: Breakpoint.minimumWindowSize);
+          final plain = tester.getSize(find.byType(ShellMenuBar)).height;
+
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(
+            tester.getSize(find.byType(ShellMenuBar)).height,
+            greaterThan(plain),
+          );
+          final l10n = localizations(tester);
+          final bar = tester.getRect(find.byType(ShellMenuBar));
+          for (final part in [
+            inBar(find.text(l10n.destinationHome)),
+            find.byType(CatalogSearchField),
+            find.byType(LibraryMenu),
+            find.byType(SettingsMenu),
+          ]) {
+            final rect = tester.getRect(part);
+            expect(rect.top, greaterThanOrEqualTo(bar.top));
+            expect(rect.bottom, lessThanOrEqualTo(bar.bottom));
+          }
+        },
+      );
+    }
   });
 }

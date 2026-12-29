@@ -3,17 +3,21 @@ import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/failures/core_status.dart';
 import 'package:alexandria_ui/core/failures/failure.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/theme/breakpoints.dart';
+import 'package:alexandria_ui/features/catalog/domain/catalog_file.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/lifecycle/domain/lifecycle_gateway.dart';
 import 'package:alexandria_ui/features/lifecycle/presentation/deleted_items_screen.dart';
 import 'package:alexandria_ui/features/organization/domain/bookmark.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:alexandria_ui/features/shell/presentation/two_line_row.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
 import '../../../support/fake_bookmarks.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_lifecycle_gateway.dart';
@@ -57,6 +61,7 @@ void main() {
     List<LifecycleWrite> outcomes = const [],
     Locale? locale,
     ThemeMode themeMode = ThemeMode.light,
+    Size size = const Size(1440, 1000),
   }) async {
     // A file in the active catalog, so the dashboard is not the first-run
     // block — which is where the view is reached from.
@@ -78,7 +83,7 @@ void main() {
     final container = await tester.pumpShell(
       locale: locale,
       themeMode: themeMode,
-      surfaceSize: const Size(1440, 1000),
+      surfaceSize: size,
       extraOverrides: <Override>[
         catalogGatewayProvider.overrideWithValue(catalog),
         bookmarkGatewayProvider.overrideWithValue(bookmarkGateway),
@@ -293,6 +298,160 @@ void main() {
           );
         },
       );
+    }
+  });
+
+  group('drawn from Bifrost', () {
+    /// Deleted files named from short to long, the odd ones past their
+    /// retention window.
+    List<CatalogFile> mixed(int count) => [
+      for (var i = 0; i < count; i++)
+        aFile(
+          uuid: 'd0000000-0000-4000-8000-${i.toString().padLeft(12, '0')}',
+          name: i.isEven
+              ? 'Notes ${i.toString().padLeft(2, '0')}.md'
+              : 'A deleted file whose name is long enough to be cut at the end '
+                    'of its row, number ${i.toString().padLeft(2, '0')}.md',
+          type: FileType.text,
+          deletedAt: now.subtract(Duration(days: i.isEven ? 4 : 31)),
+        ),
+    ];
+
+    Finder inScreen(Finder finder) =>
+        find.descendant(of: find.byType(DeletedItemsScreen), matching: finder);
+
+    testWidgets(
+      'GivenDeletedItems_WhenOpened_ThenItIsAFullScreenDialogShowingADialogPageWithItsCloseButton',
+      (tester) async {
+        await openDeleted(tester);
+
+        tester.expectAFullScreenDialogPage(
+          DeletedItemsScreen,
+          closeTooltip: messages(tester).preferencesClose,
+        );
+      },
+    );
+
+    for (final escape in [true, false]) {
+      testWidgets(
+        'GivenDeletedItems_WhenLeftBy${escape ? 'Escape' : 'ItsCloseButton'}'
+        '_ThenItClosesAsBefore',
+        (tester) async {
+          await openDeleted(tester);
+
+          await tester.expectLeftBy(
+            DeletedItemsScreen,
+            escape: escape,
+            closeTooltip: messages(tester).preferencesClose,
+          );
+          expect(find.byType(ShellScreen), findsOneWidget);
+        },
+      );
+    }
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets(
+        'GivenRecordsWithLongAndShortNamesInAndPastTheirWindow_WhenListed'
+        '_ThenEveryRowHasOneHeight (text at ${scale}x)',
+        (tester) async {
+          scaleTheText(tester, scale);
+          await openDeleted(
+            tester,
+            deleted: {FileType.text: loadedDetails(mixed(2))},
+            bookmarks: [deletedBookmark],
+            size: Breakpoint.minimumWindowSize,
+          );
+
+          final rows = inScreen(find.byType(ListTile));
+          tester.expectOneHeight(rows, count: 3);
+          expect(
+            tester.getSize(rows.first).height,
+            TwoLineRow.heightIn(tester.element(rows.first)),
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets(
+      'GivenNothingDeleted_WhenDrawn_ThenItIsTheOneSentenceEmptyView',
+      (tester) async {
+        await openDeleted(tester, deleted: const {});
+
+        tester.expectTheOneSentenceEmptyView(
+          DeletedItemsScreen,
+          messages(tester).deletedItemsNone,
+        );
+      },
+    );
+
+    testWidgets(
+      'GivenRecordsScrolledToTheirEnd_WhenDrawn_ThenTheLastRowEnds24PixelsAboveTheBodysEdge',
+      (tester) async {
+        await openDeleted(
+          tester,
+          deleted: {FileType.text: loadedDetails(mixed(20))},
+          size: Breakpoint.minimumWindowSize,
+        );
+
+        await tester.expectTheLastRowEnds24PixelsAboveTheBody(
+          DeletedItemsScreen,
+          inScreen(find.byType(ListTile)).last,
+        );
+      },
+    );
+
+    testWidgets('GivenANotice_WhenDrawn_ThenItIsAnIconBesideItsWords', (
+      tester,
+    ) async {
+      await openDeleted(
+        tester,
+        outcomes: const [
+          LifecycleWrite.failed(
+            failure: Failure.notFound(
+              family: CoreStatusFamily.file,
+              code: FILE_ERR_NOT_FOUND,
+            ),
+          ),
+        ],
+      );
+
+      await tester.tap(find.text(messages(tester).restoreRecord));
+      await tester.pumpAndSettle();
+
+      tester.expectAFailuresLine(
+        DeletedItemsScreen,
+        messages(tester).restoreNotFound,
+      );
+      expect(
+        inScreen(
+          find.widgetWithText(TextButton, messages(tester).editorDismiss),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (state, files) in [
+        ('Listed', mixed(20)),
+        ('None', const <CatalogFile>[]),
+      ]) {
+        testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+            '_WhenDeletedItemsAre${state}_ThenNothingOverflows', (
+          tester,
+        ) async {
+          scaleTheText(tester, scale);
+          await openDeleted(
+            tester,
+            deleted: files.isEmpty
+                ? const {}
+                : {FileType.text: loadedDetails(files)},
+            size: Breakpoint.minimumWindowSize,
+          );
+
+          expect(tester.takeException(), isNull);
+        });
+      }
     }
   });
 }

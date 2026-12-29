@@ -1,9 +1,10 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/breakpoints.dart';
 import '../../catalog/domain/catalog_search.dart';
 import '../../catalog/presentation/catalog_search_view.dart';
 import '../../catalog/presentation/home_dashboard.dart';
@@ -12,17 +13,19 @@ import '../../playback/presentation/player_bar.dart';
 import '../../organization/presentation/bookmarks_view.dart';
 import '../domain/shell_destination.dart';
 import 'background_activity_strip.dart';
+import 'brand.dart';
 import 'shell_menu_bar.dart';
 import 'shell_navigation_panel.dart';
 
 /// The application shell (UC-38, FR-UX-01, FR-UX-02).
 ///
-/// Three regions and nothing else: the menu bar across the top, the
-/// navigation panel down the left, and the content area beside it, with the
-/// indexing strip below them while a scan runs. Everything the owner does
-/// happens inside the content area, which is why this widget stays this
-/// small — it is a frame, and a frame that grew feature logic would be the
-/// thing every later use case has to edit.
+/// Bifrost's shell around the app's own left menu: on the window's ground,
+/// the menu in a floating panel with the brand at its head, the page in a
+/// panel beside it headed by the menu bar, and the music playing above the
+/// indexing strip in a panel across both under them. Everything the owner
+/// does happens inside the page, which is why this widget stays this small
+/// — it is a frame, and a frame that grew feature logic would be the thing
+/// every later use case has to edit.
 class ShellScreen extends ConsumerWidget {
   /// Creates the shell.
   const ShellScreen({super.key});
@@ -30,33 +33,36 @@ class ShellScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final destination = ref.watch(shellControllerProvider);
+    final width = MediaQuery.sizeOf(context).width;
+    // Only whether a track is loaded, not every tick of its position: the
+    // line between the player bar and the strip shows while both do.
+    final playing = ref.watch(
+      audioPlaybackControllerProvider.select((state) => state.isLoaded),
+    );
 
-    return Scaffold(
-      body: Column(
+    return BifrostScaffold.withNavigation(
+      // Bifrost's classes with a floor (Decision 15): the window is never
+      // narrower than the minimum, so never compact or medium.
+      windowClass: Breakpoint.windowClassOf(width),
+      navigation: ShellNavigationPanel(
+        selected: destination,
+        onSelected: ref.read(shellControllerProvider.notifier).go,
+      ),
+      navigationWidth: ShellNavigationPanel.widthFor(Breakpoint.of(width)),
+      brand: const AlexandriaBrand(),
+      body: ShellContentArea(destination: destination),
+      // Always there, so that the strip's timers and the way both animate in
+      // survive what they show; neither takes any height with nothing to
+      // show, and the shell then leaves no gap for them.
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // FR-UX-01: the library-wide menus, above everything the destination
-          // owns.
-          const ShellMenuBar(),
-          const Divider(height: 1, thickness: 1),
-          Expanded(
-            child: Row(
-              children: [
-                ShellNavigationPanel(
-                  selected: destination,
-                  onSelected: ref.read(shellControllerProvider.notifier).go,
-                ),
-                const VerticalDivider(width: 1, thickness: 1),
-                Expanded(child: ShellContentArea(destination: destination)),
-              ],
-            ),
-          ),
           // The music playing, under whatever the owner is browsing
-          // (libraries-only design §6). No height when nothing is loaded.
+          // (libraries-only design §6).
           const PlayerBar(),
           // FR-LB-15: whatever the core is indexing, below everything else.
-          // It takes no height when nothing is running, so the shell is
-          // unchanged for anyone not indexing.
-          const BackgroundActivityStrip(),
+          BackgroundActivityStrip(dividedFromAbove: playing),
         ],
       ),
     );
@@ -77,7 +83,6 @@ class ShellContentArea extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
 
     // UC-11: the search is across every type at once, so it belongs to the
     // shell rather than to any one listing — and while a term is present, the
@@ -109,16 +114,19 @@ class ShellContentArea extends ConsumerWidget {
     // needs the shell's, to say where the owner is.
     final headed = searching || destination is! LibraryDestination;
 
-    return Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (headed) ...[
-            Text(heading, style: theme.textTheme.headlineSmall),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          Expanded(
+    final inset = Breakpoint.from(context).pageInset;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // FR-UX-01: the library-wide menus, heading what the destination
+        // owns, with its title where the shell gives it one.
+        ShellMenuBar(title: headed ? heading : null),
+        Expanded(
+          // No padding at the bottom: a list runs to the panel's edge and
+          // keeps its own last gap.
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(inset, BifrostSpace.s8, inset, 0),
             child: switch (destination) {
               // AF-02 needs nothing of its own: an empty term is not a search,
               // and the listing is already what an absent search shows.
@@ -133,8 +141,8 @@ class ShellContentArea extends ConsumerWidget {
               LibraryDestination(:final uuid) => LibraryView(uuid: uuid),
             },
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

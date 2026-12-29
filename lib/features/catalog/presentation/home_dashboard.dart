@@ -1,9 +1,9 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../libraries/domain/catalog_stats.dart';
 import '../../libraries/domain/library.dart';
 import '../../libraries/domain/library_order.dart';
@@ -11,6 +11,8 @@ import '../../libraries/presentation/libraries_view.dart';
 import '../../libraries/presentation/library_run_status.dart';
 import '../../shell/domain/shell_destination.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/section_heading.dart';
+import '../../shell/presentation/shell_empty_view.dart';
 import '../domain/file_type.dart';
 import 'catalog_search_view.dart';
 
@@ -38,10 +40,13 @@ class HomeDashboard extends ConsumerWidget {
     }
 
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.md),
+      // No inset of its own: the shell's page inset is the page's, so the
+      // headings start where the page's title does. The last section ends
+      // clear of the panel's rounded edge, which the page otherwise runs to.
+      padding: const EdgeInsets.only(bottom: BifrostSpace.s24),
       children: const [
         _FavoritesSection(),
-        SizedBox(height: AppSpacing.lg),
+        SizedBox(height: BifrostSpace.s24),
         _StatisticsSection(),
       ],
     );
@@ -76,15 +81,17 @@ class _FavoritesSection extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _Quiet(l10n.homeFavoritesNone),
-                const SizedBox(height: AppSpacing.xs),
+                const SizedBox(height: BifrostSpace.s4),
                 _Quiet(l10n.homeFavoritesHint),
               ],
             );
           }
 
+          // The gaps are the wrap's own: a card in Bifrost's theme has no
+          // margin.
           return Wrap(
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.md,
+            spacing: BifrostSpace.s16,
+            runSpacing: BifrostSpace.s16,
             children: [
               for (final library in favorites)
                 SizedBox(
@@ -107,6 +114,7 @@ class _LibraryCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final muted = BifrostColors.of(context).muted;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -119,7 +127,7 @@ class _LibraryCard extends ConsumerWidget {
                 .read(shellControllerProvider.notifier)
                 .go(LibraryDestination(library.uuid)),
             child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
+              padding: const EdgeInsets.all(BifrostSpace.s16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -129,14 +137,12 @@ class _LibraryCard extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium,
                   ),
-                  const SizedBox(height: AppSpacing.xs),
+                  const SizedBox(height: BifrostSpace.s4),
                   Text(
                     library.rootPath,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
                   ),
                 ],
               ),
@@ -153,6 +159,10 @@ class _LibraryCard extends ConsumerWidget {
 class _StatisticsSection extends ConsumerWidget {
   const _StatisticsSection();
 
+  /// The widest the totals are drawn: a count stays beside its type rather
+  /// than across the page from it.
+  static const double maxWidth = 360;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
@@ -163,19 +173,23 @@ class _StatisticsSection extends ConsumerWidget {
         value: ref.watch(catalogStatsProvider),
         onRetry: () => ref.read(catalogStatsProvider.notifier).reload(),
         builder: (context, stats) => ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
+          constraints: const BoxConstraints(maxWidth: maxWidth),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Strong body text, under the section's heading rather than
+              // a second heading beside it.
               Text(
                 l10n.homeLibraryCount(stats.libraries),
-                style: Theme.of(context).textTheme.titleMedium,
+                style: Theme.of(context).textTheme.titleSmall,
               ),
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: BifrostSpace.s8),
               for (final type in FileType.values)
                 Padding(
                   key: ValueKey('home-stat-${type.wireName}'),
-                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: BifrostSpace.s4,
+                  ),
                   child: Row(
                     children: [
                       Expanded(child: Text(type.label(l10n))),
@@ -192,40 +206,24 @@ class _StatisticsSection extends ConsumerWidget {
 }
 
 /// The first-run guidance (AF-01).
+///
+/// One sentence with no title, so the shell's one-sentence empty view rather
+/// than Bifrost's titled state.
 class _FirstRun extends ConsumerWidget {
   const _FirstRun();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.auto_awesome_outlined,
-              size: AppSpacing.xxl,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              l10n.catalogEmptyFirstRun,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            FilledButton.icon(
-              onPressed: () => openLibrariesAndAdd(context, ref),
-              icon: const Icon(Icons.folder_outlined),
-              label: Text(l10n.libraryAdd),
-            ),
-          ],
+    return ShellStateScroll(
+      child: ShellEmptyView(
+        message: l10n.catalogEmptyFirstRun,
+        icon: Icons.auto_awesome_outlined,
+        action: FilledButton.icon(
+          onPressed: () => openLibrariesAndAdd(context, ref),
+          icon: const Icon(Icons.folder_outlined),
+          label: Text(l10n.libraryAdd),
         ),
       ),
     );
@@ -242,8 +240,8 @@ class _Section extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(title, style: Theme.of(context).textTheme.titleSmall),
-      const SizedBox(height: AppSpacing.sm),
+      SectionHeading(title),
+      const SizedBox(height: BifrostSpace.s8),
       child,
     ],
   );
@@ -258,13 +256,11 @@ class _Quiet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Text(
       text,
-      style: theme.textTheme.bodyMedium?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
-      ),
+      style: Theme.of(
+        context,
+      ).textTheme.bodyMedium?.copyWith(color: BifrostColors.of(context).muted),
     );
   }
 }

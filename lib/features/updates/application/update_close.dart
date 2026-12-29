@@ -48,6 +48,7 @@ Future<CloseForUpdate> closeForUpdate(
       title: l10n.updateUnsavedTitle,
       message: l10n.updateUnsavedMessage,
       confirmLabel: l10n.updateUnsavedConfirm,
+      destructive: true,
     );
     if (!confirmed || !context.mounted) return CloseForUpdate.declined;
   }
@@ -60,6 +61,7 @@ Future<CloseForUpdate> closeForUpdate(
       title: l10n.updateScanTitle,
       message: l10n.updateScanMessage,
       confirmLabel: l10n.updateScanConfirm,
+      destructive: true,
     );
     if (!confirmed || !context.mounted) return CloseForUpdate.declined;
   }

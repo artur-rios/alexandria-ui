@@ -1,7 +1,10 @@
 import 'dart:async';
 
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/theme/app_theme.dart';
 import 'package:alexandria_ui/features/shell/presentation/confirmation_dialog.dart';
+import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,9 +20,11 @@ void main() {
     String title = 'Delete “Blade Runner”?',
     String message = 'The record for “Blade Runner” will be removed.',
     String confirmLabel = 'Delete',
-    String? fileOnDiskNotice,
+    FileOnDiskNotice? fileOnDiskNotice,
+    bool destructive = true,
     Locale? locale,
     ThemeMode themeMode = ThemeMode.light,
+    ThemeData? theme,
   }) async {
     final answers = <bool>[];
     late BuildContext captured;
@@ -27,7 +32,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         locale: locale,
-        theme: ThemeData.light(),
+        theme: theme ?? ThemeData.light(),
         darkTheme: ThemeData.dark(),
         themeMode: themeMode,
         localizationsDelegates: const [
@@ -51,6 +56,7 @@ void main() {
         message: message,
         confirmLabel: confirmLabel,
         fileOnDiskNotice: fileOnDiskNotice,
+        destructive: destructive,
       ),
     );
 
@@ -80,7 +86,10 @@ void main() {
     (tester) async {
       await open(
         tester,
-        fileOnDiskNotice: 'The file will be deleted from disk.',
+        fileOnDiskNotice: const FileOnDiskNotice(
+          'The file will be deleted from disk.',
+          kind: NoticeKind.warning,
+        ),
       );
 
       expect(find.text('The file will be deleted from disk.'), findsOneWidget);
@@ -189,5 +198,168 @@ void main() {
         );
       },
     );
+  }
+
+  /// The confirming button, the one filled button of the dialog.
+  Finder confirmButton() => find.descendant(
+    of: find.byType(ConfirmationDialog),
+    matching: find.byType(FilledButton),
+  );
+
+  /// The fill [button] is drawn on, and the colour of its label.
+  (Color?, Color?) coloursOf(WidgetTester tester, Finder button) => (
+    tester
+        .widget<Material>(
+          find.descendant(of: button, matching: find.byType(Material)).first,
+        )
+        .color,
+    tester
+        .widget<RichText>(
+          find.descendant(of: button, matching: find.byType(RichText)),
+        )
+        .text
+        .style
+        ?.color,
+  );
+
+  testWidgets('GivenTheDialog_WhenItsBarrierIsTapped_ThenItResolvesToFalse', (
+    tester,
+  ) async {
+    // A tap outside closes it, as it always did, and is no confirmation.
+    final opened = await open(tester);
+
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+
+    expect(opened.answers, [false]);
+    expect(find.byType(ConfirmationDialog), findsNothing);
+  });
+
+  testWidgets(
+    'GivenTheDialog_WhenDrawn_ThenItIsBifrostsConfirmationInAnAlertDialog',
+    (tester) async {
+      await open(tester, theme: AppTheme.light);
+
+      final layout = tester.widget<BifrostDialogLayout>(
+        find.descendant(
+          of: find.byType(ConfirmationDialog),
+          matching: find.byType(BifrostDialogLayout),
+        ),
+      );
+      expect(layout.size, BifrostDialogSize.confirmation);
+      expect(layout.title, 'Delete “Blade Runner”?');
+      // As wide as its words need, within Bifrost's bounds for a dialog.
+      final width = tester
+          .getSize(
+            find
+                .descendant(
+                  of: find.byType(AlertDialog),
+                  matching: find.byType(Material),
+                )
+                .first,
+          )
+          .width;
+      expect(width, inInclusiveRange(280, BifrostSizes.dialogMax));
+    },
+  );
+
+  for (final (name, theme) in [
+    ('Light', AppTheme.light),
+    ('Dark', AppTheme.dark),
+  ]) {
+    testWidgets('GivenADestructiveConfirmation_WhenDrawn'
+        '_ThenItsConfirmButtonIsAFilledButtonInTheErrorColoursAndCancelHasTheFocus'
+        ' ($name)', (tester) async {
+      final opened = await open(tester, theme: theme, destructive: true);
+      final colours = BifrostColors.of(
+        tester.element(find.byType(ConfirmationDialog)),
+      );
+
+      expect(confirmButton(), findsOneWidget);
+      expect(
+        find.descendant(of: confirmButton(), matching: find.text('Delete')),
+        findsOneWidget,
+      );
+      expect(coloursOf(tester, confirmButton()), (
+        colours.error,
+        colours.onError,
+      ));
+      final l10n = AppLocalizations.of(opened.context);
+      expect(
+        Focus.of(tester.element(find.text(l10n.cancel))).hasPrimaryFocus,
+        isTrue,
+        reason: 'the declining action has the focus',
+      );
+    });
+
+    testWidgets('GivenOneThatIsNot_WhenDrawn'
+        '_ThenItsConfirmButtonIsTheThemesFilledButton ($name)', (tester) async {
+      await open(tester, theme: theme, destructive: false);
+      final colours = BifrostColors.of(
+        tester.element(find.byType(ConfirmationDialog)),
+      );
+
+      expect(tester.widget<FilledButton>(confirmButton()).style, isNull);
+      expect(coloursOf(tester, confirmButton()), (
+        colours.accent,
+        colours.onAccent,
+      ));
+    });
+  }
+
+  // The notice is drawn by what it says, and the caller says which: a
+  // reassurance is not a failure, and neither is a warning.
+  for (final (kind, given, then, icon) in [
+    (NoticeKind.reassurance, 'AReassurance', 'AnInfoIcon', Icons.info_outline),
+    (NoticeKind.warning, 'AWarning', 'TheWarningIcon', Icons.warning_amber),
+  ]) {
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      final name = mode == ThemeMode.light ? 'Light' : 'Dark';
+      testWidgets('Given${given}OnDisk_WhenTheConfirmationIsDrawn'
+          '_ThenItIs${then}BesideWordsInTheDialogsTextColour ($name)', (
+        tester,
+      ) async {
+        await open(
+          tester,
+          theme: mode == ThemeMode.light ? AppTheme.light : AppTheme.dark,
+          fileOnDiskNotice: FileOnDiskNotice(
+            'The file on disk is not affected.',
+            kind: kind,
+          ),
+        );
+
+        final line = find.widgetWithText(
+          IconBesideText,
+          'The file on disk is not affected.',
+        );
+        expect(line, findsOneWidget);
+        final colours = BifrostColors.of(tester.element(line));
+        final drawn = tester.widget<Icon>(
+          find.descendant(of: line, matching: find.byType(Icon)),
+        );
+        expect(drawn.icon, icon);
+        expect(
+          drawn.color,
+          kind == NoticeKind.reassurance ? colours.info : colours.warning,
+        );
+        // Beside a line of small words.
+        expect(drawn.size, BifrostSpace.s16);
+        final words = tester.widget<RichText>(
+          find.descendant(of: line, matching: find.byType(RichText)).last,
+        );
+        expect(words.text.style?.color, colours.text);
+        // Under the message, as before.
+        expect(
+          tester.getTopLeft(line).dy,
+          greaterThan(
+            tester
+                .getBottomLeft(
+                  find.text('The record for “Blade Runner” will be removed.'),
+                )
+                .dy,
+          ),
+        );
+      });
+    }
   }
 }

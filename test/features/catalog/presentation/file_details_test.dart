@@ -6,13 +6,19 @@ import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/catalog/presentation/file_details_view.dart';
+import 'package:alexandria_ui/features/lifecycle/presentation/purge_on_disk_section.dart';
 import 'package:alexandria_ui/features/shell/presentation/async_state_view.dart';
+import 'package:alexandria_ui/features/shell/presentation/confirmation_dialog.dart';
+import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
+import '../../../support/dialog_ways_out.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_lifecycle_gateway.dart';
 import '../../../support/shell_harness.dart';
@@ -30,6 +36,7 @@ void main() {
     bool tapRow = true,
     FakeLifecycleGateway? lifecycle,
     ThemeMode themeMode = ThemeMode.light,
+    Size surfaceSize = const Size(1280, 800),
   }) async {
     // Filed under video: this suite is about the details dialog in general,
     // reached the way every type reaches it — through a library folder.
@@ -46,6 +53,7 @@ void main() {
     final container = await tester.pumpShell(
       themeMode: themeMode,
       locale: locale,
+      surfaceSize: surfaceSize,
       extraOverrides: <Override>[
         catalogGatewayProvider.overrideWithValue(gateway),
         if (lifecycle != null)
@@ -561,5 +569,260 @@ void main() {
         },
       );
     }
+  });
+
+  /// The details' dialog: the `AlertDialog` they are drawn in.
+  Finder theDialog() => find.descendant(
+    of: find.byType(FileDetailsView),
+    matching: find.byType(AlertDialog),
+  );
+
+  /// The dialog's own surface, as wide and as tall as it is drawn.
+  Finder surfaceOf(Finder dialog) =>
+      find.descendant(of: dialog, matching: find.byType(Material)).first;
+
+  /// A file whose details hold a deleted, a missing and a present state.
+  FileDetailsOutcome aFileThatIs({
+    bool deleted = false,
+    bool missing = false,
+  }) => FileDetailsOutcome.read(
+    details: FileDetails(
+      file: aFile(
+        uuid: uuid,
+        name: 'Deep Blue Sea.mkv',
+        type: FileType.video,
+        missingAt: missing ? DateTime.utc(2026, 8, 19) : null,
+      ),
+      isDeleted: deleted,
+    ),
+  );
+
+  group("drawn as Bifrost's dialog", () {
+    testWidgets('GivenTheFileDetailsAt1280_WhenOpened'
+        '_ThenItIsAnAlertDialog560WideWithTodaysTitle', (tester) async {
+      await openDetails(tester);
+
+      expect(theDialog(), findsOneWidget);
+      expect(
+        (tester.widget<AlertDialog>(theDialog()).title! as Text).data,
+        localizations(tester).detailsTitle,
+      );
+      expect(
+        tester.getSize(surfaceOf(theDialog())).width,
+        BifrostSizes.dialogMax,
+      );
+    });
+
+    // The plan's global constraint: the minimum window, text at 1.5× and 2×.
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+          '_WhenTheFileDetailsAreOpen_ThenItScrollsAndNothingOverflows', (
+        tester,
+      ) async {
+        scaleTheText(tester, scale);
+        await openDetails(tester, surfaceSize: const Size(1024, 640));
+
+        expect(tester.takeException(), isNull);
+        final window = Offset.zero & const Size(1024, 640);
+        final surface = tester.getRect(surfaceOf(theDialog()));
+        expect(window.contains(surface.topLeft), isTrue);
+        expect(
+          window.contains(surface.bottomRight - const Offset(1, 1)),
+          isTrue,
+        );
+        // The last part, folded away under everything else, is reached by
+        // scrolling the dialog's content.
+        final purge = find.byType(PurgeOnDiskSection);
+        final scrollable = find.ancestor(
+          of: purge,
+          matching: find.byType(Scrollable),
+        );
+        expect(scrollable, findsWidgets);
+        expect(
+          tester
+              .state<ScrollableState>(scrollable.first)
+              .position
+              .maxScrollExtent,
+          greaterThan(0),
+        );
+        await tester.ensureVisible(purge);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(tester.getRect(purge).bottom, lessThanOrEqualTo(surface.bottom));
+      });
+    }
+
+    testWidgets('GivenAMissingFile_WhenItsDetailsAreDrawn'
+        '_ThenTheStateIsAFailuresLine', (tester) async {
+      // A file that cannot be reached: its state is a failure's line, its
+      // icon beside its words, so the colour does not carry it alone.
+      await openDetails(tester, outcome: aFileThatIs(missing: true));
+
+      tester.expectAFailuresLine(
+        FileDetailsView,
+        localizations(tester).detailsStateMissing,
+      );
+    });
+
+    for (final (given, missing) in [
+      ('ADeleted', false),
+      ('ADeletedAndMissing', true),
+    ]) {
+      for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+        final name = mode == ThemeMode.light ? 'Light' : 'Dark';
+        testWidgets('Given${given}File_WhenItsDetailsAreDrawn'
+            '_ThenTheStateIsADeleteIconBesideWordsInTheTextColour ($name)', (
+          tester,
+        ) async {
+          // A record the owner deleted is a state, not a failure: an icon
+          // beside its words, neither in the error colour.
+          await openDetails(
+            tester,
+            themeMode: mode,
+            outcome: aFileThatIs(deleted: true, missing: missing),
+          );
+          final context = tester.element(find.byType(FileDetailsView));
+
+          tester.expectALine(
+            FileDetailsView,
+            localizations(tester).detailsStateDeleted,
+            icon: Icons.delete_outline,
+            iconColour: Theme.of(context).colorScheme.onSurfaceVariant,
+            wordsColour: BifrostColors.of(context).text,
+          );
+        });
+      }
+    }
+
+    testWidgets('GivenAFileThatCanBeReached_WhenItsDetailsAreDrawn'
+        '_ThenTheStateIsPlainWords', (tester) async {
+      await openDetails(tester, outcome: aFileThatIs());
+
+      expect(
+        find.descendant(
+          of: find.byType(FileDetailsView),
+          matching: find.widgetWithText(
+            IconBesideText,
+            localizations(tester).detailsStateActive,
+          ),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.text(localizations(tester).detailsStateActive),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+      'GivenFactsWithLongValues_WhenDrawn_ThenTheLabelColumnIs140AndValuesWrap',
+      (tester) async {
+        final long = '${'A very long name of a file on disk ' * 4}.mkv';
+        await openDetailsFor(tester, name: long, sizeBytes: 4922880);
+        final l10n = localizations(tester);
+
+        expect(tester.takeException(), isNull);
+        final label = tester.getRect(find.text(l10n.detailsFileName));
+        final value = tester.getRect(find.text(long));
+        expect(value.left - label.left, 140);
+        expect(value.top, label.top);
+        // On several lines, within the dialog.
+        final size = tester.getRect(find.text('4.7 MB'));
+        expect(value.height, greaterThan(size.height * 1.5));
+        expect(
+          value.right,
+          lessThanOrEqualTo(tester.getRect(surfaceOf(theDialog())).right),
+        );
+      },
+    );
+
+    // Review Focus 4: the details and a question over them follow the
+    // application's choice, not the system's.
+    for (final (chosen, system) in [
+      (ThemeMode.dark, Brightness.light),
+      (ThemeMode.light, Brightness.dark),
+    ]) {
+      final name = chosen == ThemeMode.dark ? 'Dark' : 'Light';
+      final other = system == Brightness.dark ? 'Dark' : 'Light';
+      testWidgets('Given${name}ChosenOnA${other}System'
+          '_WhenAConfirmationAndTheFileDetailsAreOpen_ThenBothAre$name', (
+        tester,
+      ) async {
+        tester.platformDispatcher.platformBrightnessTestValue = system;
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+        final expected = chosen == ThemeMode.dark
+            ? Brightness.dark
+            : Brightness.light;
+        await openDetails(tester, themeMode: chosen);
+
+        await tester.tap(find.text(localizations(tester).deleteFile).last);
+        await tester.pumpAndSettle();
+        expect(find.byType(ConfirmationDialog), findsOneWidget);
+
+        for (final dialog in [
+          theDialog(),
+          find.descendant(
+            of: find.byType(ConfirmationDialog),
+            matching: find.byType(AlertDialog),
+          ),
+        ]) {
+          expect(Theme.of(tester.element(dialog)).brightness, expected);
+          final colour = tester.widget<Material>(surfaceOf(dialog)).color!;
+          expect(ThemeData.estimateBrightnessForColor(colour), expected);
+        }
+      });
+    }
+  });
+
+  // Review Focus 5: every way out of the details is what it was.
+  group('the ways out', () {
+    for (final way in WayOut.values) {
+      testWidgets('GivenTheFileDetails_WhenLeftByThe${way.label}'
+          '_ThenTheyClose', (tester) async {
+        final container = await openDetails(tester);
+
+        await leaveBy(tester, way);
+
+        expect(find.byType(FileDetailsView), findsNothing);
+        // The file is let go of, as when the dialog is closed.
+        expect(container.read(openFileProvider), isNull);
+      });
+    }
+
+    testWidgets('GivenTheFileDetails_WhenCloseIsPressed_ThenTheyClose', (
+      tester,
+    ) async {
+      final container = await openDetails(tester);
+
+      await tester.tap(
+        find.descendant(
+          of: theDialog(),
+          matching: find.widgetWithText(
+            TextButton,
+            localizations(tester).preferencesClose,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(FileDetailsView), findsNothing);
+      expect(container.read(openFileProvider), isNull);
+    });
+
+    testWidgets('GivenTheFileDetails_WhenOpened'
+        '_ThenTheFocusIsOnTheDialogAndOnNoControlInIt', (tester) async {
+      await openDetails(tester);
+
+      final focused = FocusManager.instance.primaryFocus!;
+      expect(focused, isA<FocusScopeNode>());
+      expect(
+        find.descendant(
+          of: find.byElementPredicate((element) => element == focused.context),
+          matching: find.byType(FileDetailsView),
+        ),
+        findsOneWidget,
+        reason: "the dialog's own scope has the focus",
+      );
+    });
   });
 }

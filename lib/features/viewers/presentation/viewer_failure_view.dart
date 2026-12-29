@@ -3,7 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
+import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/button_looks.dart';
 import '../domain/file_viewer.dart';
 
 /// What a viewer shows when it cannot present the file (FR-VW-08).
@@ -18,6 +19,7 @@ class ViewerFailureView extends ConsumerWidget {
   const ViewerFailureView({
     required this.failure,
     required this.name,
+    this.foreground,
     super.key,
   });
 
@@ -27,41 +29,36 @@ class ViewerFailureView extends ConsumerWidget {
   /// The file's name, for a message that names it.
   final String name;
 
+  /// The colour its icon and its words are drawn in, when it is drawn on the
+  /// comic and image viewers' black surround, which passes its `onSurround`
+  /// (Decision 6); its button then takes the surround's look
+  /// (`surroundOutlinedButtonStyle`). Null draws it in the theme's colours,
+  /// on the page.
+  final Color? foreground;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final foreground = this.foreground;
 
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(_icon, size: AppSpacing.xl, color: theme.colorScheme.error),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              _message(l10n),
-              style: theme.textTheme.titleMedium,
-              textAlign: TextAlign.center,
-            ),
-
-            // Only a file that has gone missing has an answer. A damaged
-            // document, an encrypted one, and a format nothing decodes are
-            // none of them fixed by indexing again.
-            if (failure == ViewerFailure.missingOnDisk) ...[
-              const SizedBox(height: AppSpacing.lg),
-              OutlinedButton.icon(
-                onPressed: () => ref
-                    .read(indexRunsControllerProvider.notifier)
-                    .startRefresh(),
-                icon: const Icon(Icons.autorenew),
-                label: Text(l10n.detailsRescan),
-              ),
-            ],
-          ],
-        ),
-      ),
+    return ShellFailureLayout(
+      icon: _icon,
+      message: _message(l10n),
+      foreground: foreground,
+      // Only a file that has gone missing has an answer. A damaged document,
+      // an encrypted one, and a format nothing decodes are none of them
+      // fixed by indexing again.
+      action: failure == ViewerFailure.missingOnDisk
+          ? OutlinedButton.icon(
+              style: foreground == null
+                  ? null
+                  : surroundOutlinedButtonStyle(context),
+              onPressed: () =>
+                  ref.read(indexRunsControllerProvider.notifier).startRefresh(),
+              icon: const Icon(Icons.autorenew),
+              label: Text(l10n.detailsRescan),
+            )
+          : null,
     );
   }
 

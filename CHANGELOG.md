@@ -7,6 +7,56 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Alexandria takes the look of Bifrost, the design system of the family of applications it belongs to: the Geist
+  typeface, neutral white, grey and near-black surfaces in place of the tinted ones, and Alexandria's own terracotta
+  accent in place of the blue, in the light and the dark theme alike. A failed startup, every page and every dialog
+  are drawn this way.
+- The window is three rounded panels on its ground: the left menu, the page, and, under both, what plays and what is
+  being scanned. The left menu starts with Alexandria's mark, and its name where the menu shows labels. The page starts
+  with its bar: the page's title where it has one (Home, Bookmarks, a search), then the search field and the Library
+  and Settings menus at the bar's end, where they used to be at its start. In a library the bar has no title: the
+  library's header under it keeps the name, its Pin and Favorite toggles and its menu.
+- Collections, watchlists, reading lists, Deleted items, Missing files and a run's unreadable files open as pages
+  with a large title, as the family's applications draw a page; the viewers, the video player and the text editor keep
+  a compact bar, and comics, images and videos are still shown on black, with the bars under them in one tone, the
+  page's surface.
+- Every form dialog is one width: a file's details, renaming a file or a library, a track's or a video's details,
+  adding items to a collection, Preferences and the update offer. They were three different widths.
+- The rows of a library's files and folders, of search results, bookmarks, collections and their items, Deleted items
+  and Missing files, of the libraries in Manage libraries, and of watchlists and reading lists while they are folded,
+  are one height per list, whatever they have to show: a long name or address is cut to one line with an ellipsis
+  rather than wrapping. A missing file's row gains a line while it is marked, a library's scan is said under its row,
+  and a run's unreadable files keep their whole paths, which wrap.
+- A confirmation draws the button that deletes, removes, discards or stops something in the error colour, as does
+  "Mark as a movie" when a series is about to be marked as a movie. What it says about the file on disk is no longer
+  red: that the file is not affected, or not removed, has an information icon beside it, and "This cannot be undone." a
+  warning icon. A deleted file's state in its details, and a comic's pages that could not be read, are no longer drawn
+  as errors either.
+- An empty page says its sentence as plain text, centred, under its icon where it has one; the messages that answer an
+  action float above the bottom of the window.
+- The part of a search result's name that matches is underlined, as well as drawn in the accent.
+- The text editor's questions span the editor under its bar, rather than standing in a tinted box under it, inset from
+  the edges: their words in the text colour beside a warning icon, and their answers, where there are several, on a
+  line of their own.
+- A new icon on Windows and Linux, the one the left menu now starts with: the A in the accent with its shelf in white,
+  on a near-black tile.
+
+### Fixed
+
+- In the light theme, why a comic or an image could not be shown is readable on the black around it, and so are the
+  video's Start over and Rescan: they were drawn too dark to read there.
+- A failure said in a line — a refused bookmark or library name, a file that could not be renamed, details of a track
+  or a video the core refused, a deletion it refused, a collection or a list it could not change, a library's view that
+  could not be saved — has an error icon beside its words, so it is no longer told by colour alone.
+- With text at twice its size, the activity strip, the update offer and the head of Manage libraries fit the
+  smallest window; they ran past it.
+- On Home, a favorite library whose last scan could not read some files shows that line whole, with "Show which files"
+  under it; beside the button, the line had almost no width.
+- The text editor's source is drawn in a real monospace face, the one the application ships, rather than whatever the
+  system answered to the name "monospace".
+
 ## [3.0.1] - 2026-11-24
 
 ### Fixed

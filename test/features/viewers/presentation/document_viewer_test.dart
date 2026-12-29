@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
@@ -7,16 +9,21 @@ import 'package:alexandria_ui/features/viewers/domain/document_gateway.dart';
 import 'package:alexandria_ui/features/viewers/domain/viewer_registry.dart';
 import 'package:alexandria_ui/features/viewers/presentation/document_viewer_screen.dart';
 import 'package:alexandria_ui/features/viewers/presentation/viewer_failure_view.dart';
+import 'package:alexandria_ui/features/shell/presentation/async_state_view.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_document_gateway.dart';
 import '../../../support/shell_harness.dart';
 import '../../../support/file_row.dart';
+import '../../../support/viewer_checks.dart';
 
 /// Reading a PDF or an e-book (UC-22, FR-VW-01, FR-VW-02, FR-VW-07, FR-VW-08).
 void main() {
@@ -42,7 +49,10 @@ void main() {
     FileType type = FileType.document,
     Locale? locale,
     ThemeMode themeMode = ThemeMode.light,
+    Size size = const Size(1440, 1000),
+    FakeDocumentGateway? gateway,
     bool openIt = true,
+    bool settle = true,
   }) async {
     final details = aBook();
     final catalog = FakeCatalogGateway(
@@ -52,12 +62,12 @@ void main() {
     );
     catalog.details[uuid] = FileDetailsOutcome.read(details: details);
 
-    final documents = FakeDocumentGateway(outcome: outcome);
+    final documents = gateway ?? FakeDocumentGateway(outcome: outcome);
 
     final container = await tester.pumpShell(
       locale: locale,
       themeMode: themeMode,
-      surfaceSize: const Size(1440, 1000),
+      surfaceSize: size,
       extraOverrides: <Override>[
         catalogGatewayProvider.overrideWithValue(catalog),
         documentGatewayProvider.overrideWithValue(documents),
@@ -75,7 +85,12 @@ void main() {
     // where the Open action still is, for a file that cannot just be opened.
     if (openIt) {
       await tester.tap(find.text('Solaris.epub').first);
-      await tester.pumpAndSettle();
+      if (settle) {
+        await tester.pumpAndSettle();
+      } else {
+        // A viewer still opening shows a spinner, which never settles.
+        await tester.pump();
+      }
     } else {
       await openDetailsOf(tester, 'Solaris.epub');
     }
@@ -326,4 +341,123 @@ void main() {
       );
     }
   });
+
+  group('drawn from Bifrost', () {
+    // Decision 21.
+    testWidgets('GivenTheDocumentViewer_WhenOpened'
+        '_ThenItsBarIsMaterialsHeightWithTheFilesNameAndItsCloseButton', (
+      tester,
+    ) async {
+      await open(tester);
+
+      tester.expectACompactViewerBar(
+        DocumentViewerScreen,
+        title: 'Solaris.epub',
+        closeTooltip: messages(tester).viewerClose,
+      );
+      expect(
+        tester.groundOf(DocumentViewerScreen),
+        BifrostColors.of(
+          tester.element(find.byType(DocumentViewerScreen)),
+        ).background,
+      );
+    });
+
+    testWidgets('GivenAnEpub_WhenAChapterIsDrawn'
+        '_ThenItsColumnIs720WideAndItsChapterBarKeepsItsTwoChevrons', (
+      tester,
+    ) async {
+      await open(tester);
+
+      final column = tester.getRect(
+        tester.inPage(DocumentViewerScreen, find.byType(HtmlWidget)),
+      );
+      expect(column.width, 720);
+      expect(column.center.dx, 1440 / 2);
+
+      final bar = find.ancestor(
+        of: tester.inPage(
+          DocumentViewerScreen,
+          find.text(messages(tester).viewerChapterOf(1, 2)),
+        ),
+        matching: find.byType(Row),
+      );
+      for (final (icon, tooltip) in [
+        (Icons.chevron_left, messages(tester).viewerPrevious),
+        (Icons.chevron_right, messages(tester).viewerNext),
+      ]) {
+        final chevron = find.descendant(
+          of: bar.first,
+          matching: find.widgetWithIcon(IconButton, icon),
+        );
+        expect(chevron, findsOneWidget);
+        expect(tester.widget<IconButton>(chevron).tooltip, tooltip);
+      }
+    });
+
+    testWidgets(
+      'GivenADocumentStillOpening_WhenTheViewerIsShown_ThenItIsTheSharedLoadingState',
+      (tester) async {
+        final pending = _PendingDocuments();
+        await open(tester, gateway: pending, settle: false);
+
+        expect(
+          tester.inPage(DocumentViewerScreen, find.byType(ShellLoadingView)),
+          findsOneWidget,
+        );
+
+        pending.answer.complete(FakeDocumentGateway.unreadable);
+        await tester.pumpAndSettle();
+        expect(
+          tester.inPage(DocumentViewerScreen, find.byType(ViewerFailureView)),
+          findsOneWidget,
+        );
+      },
+    );
+
+    // Review Focus 5, as it was before: nothing in the page takes the focus
+    // when it opens, so Escape reaches the route.
+    testWidgets('GivenTheDocumentViewerOpen_WhenEscapeIsPressed_ThenItCloses', (
+      tester,
+    ) async {
+      await open(tester);
+
+      await tester.expectLeftBy(
+        DocumentViewerScreen,
+        escape: true,
+        closeTooltip: messages(tester).viewerClose,
+      );
+    });
+
+    // The plan's global constraint: every bar at 1.5× and at 2×.
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (state, outcome) in [
+        ('', null),
+        ('AndItFailed', FakeDocumentGateway.missing),
+      ]) {
+        testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+            '_WhenTheDocumentViewerIsOpen${state}_ThenNothingOverflows', (
+          tester,
+        ) async {
+          scaleTheText(tester, scale);
+          await open(tester, size: const Size(1024, 640), outcome: outcome);
+
+          expect(tester.takeException(), isNull);
+          expect(find.byType(DocumentViewerScreen), findsOneWidget);
+        });
+      }
+    }
+  });
+}
+
+/// A gateway whose answer waits for the test to give it.
+class _PendingDocuments extends FakeDocumentGateway {
+  /// What [open] answers, once the test completes it.
+  final Completer<DocumentOutcome> answer = Completer<DocumentOutcome>();
+
+  @override
+  Future<DocumentOutcome> open(String path) {
+    opened.add(path);
+    return answer.future;
+  }
 }

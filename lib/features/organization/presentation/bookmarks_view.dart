@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,9 +9,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../lifecycle/presentation/delete_record_button.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/folding_head.dart';
+import '../../shell/presentation/icon_beside_text.dart';
+import '../../shell/presentation/shell_empty_view.dart';
+import '../../shell/presentation/two_line_row.dart';
 import '../domain/bookmark.dart';
 
 /// The bookmarks area of the shell (UC-28, FR-OG-08 … FR-OG-12).
@@ -22,12 +27,27 @@ class BookmarksView extends ConsumerWidget {
   /// Creates the view.
   const BookmarksView({super.key});
 
+  /// The room the list keeps under the part above it (the Add button, the
+  /// form when it is open, the filter and the deletion notice): one of its
+  /// rows, at the text's size.
+  ///
+  /// With the form open in the minimum window, under a full footer or with
+  /// large text, that part is taller than the page. It then scrolls, with
+  /// its scrollbar showing, in all the room but this, and the list always
+  /// shows a row under it.
+  static double _listFloor(BuildContext context) =>
+      TwoLineRow.heightIn(context);
+
+  /// The widest the collection filter is drawn: a choice of a name, not a
+  /// field to type in.
+  static const double _filterMaxWidth = 320;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final bookmarks = ref.watch(bookmarksControllerProvider);
 
-    return Column(
+    final head = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Align(
@@ -38,20 +58,20 @@ class BookmarksView extends ConsumerWidget {
             label: Text(l10n.bookmarkAdd),
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: BifrostSpace.s16),
 
         // The form is inline rather than a dialog: creating one bookmark after
         // another is what an owner filing a session's reading does, and a
         // modal makes that a sequence of interruptions.
         if (ref.watch(bookmarkFormProvider).isOpen) ...[
           const _BookmarkForm(),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: BifrostSpace.s16),
         ],
 
         // Main flow step 1: the listing opens on everything, and narrows to
         // one collection when the owner asks.
         ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 320),
+          constraints: const BoxConstraints(maxWidth: _filterMaxWidth),
           child: _CollectionSelector(
             value: ref.watch(bookmarkCollectionFilterProvider),
             onChanged: ref
@@ -61,28 +81,46 @@ class BookmarksView extends ConsumerWidget {
             noneLabel: l10n.bookmarkFilterAll,
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: BifrostSpace.s16),
         const DeletionNoticeBar(),
+      ],
+    );
 
-        Expanded(
-          child: AsyncStateView(
-            value: bookmarks,
-            onRetry: ref.read(bookmarksControllerProvider.notifier).reload,
-            isEmpty: (bookmarks) => bookmarks.isEmpty,
-            emptyBuilder: (context) => Center(child: Text(l10n.bookmarksNone)),
-            builder: (context, bookmarks) => ListView.builder(
-              itemCount: bookmarks.length,
-              itemBuilder: (context, index) =>
-                  _BookmarkTile(bookmark: bookmarks[index]),
+    return LayoutBuilder(
+      builder: (context, room) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: math.max(0, room.maxHeight - _listFloor(context)),
+            ),
+            child: FoldingHead(child: head),
+          ),
+          Expanded(
+            child: AsyncStateView(
+              value: bookmarks,
+              onRetry: ref.read(bookmarksControllerProvider.notifier).reload,
+              isEmpty: (bookmarks) => bookmarks.isEmpty,
+              // One sentence with no title: the shell's one-sentence view.
+              emptyBuilder: (context) => ShellStateScroll(
+                child: ShellEmptyView(message: l10n.bookmarksNone),
+              ),
+              builder: (context, bookmarks) => ListView.builder(
+                // The last row ends clear of the panel's rounded edge, which
+                // the list otherwise runs to.
+                padding: const EdgeInsets.only(bottom: BifrostSpace.s24),
+                itemCount: bookmarks.length,
+                itemBuilder: (context, index) =>
+                    _BookmarkTile(bookmark: bookmarks[index]),
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-/// One bookmark, with what can be done to it.
 /// Which bookmark collection something belongs to, or none (UC-28).
 ///
 /// Used for filing one and for filtering the listing: the same question, asked
@@ -134,6 +172,11 @@ class _CollectionSelector extends ConsumerWidget {
   }
 }
 
+/// One bookmark, with what can be done to it.
+///
+/// A two-line row (`TwoLineRow`), as a file's is in a library: its title
+/// over its address, each cut with an ellipsis, so every row of the list is
+/// one height whatever the bookmark says.
 class _BookmarkTile extends ConsumerWidget {
   const _BookmarkTile({required this.bookmark});
 
@@ -143,10 +186,10 @@ class _BookmarkTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
 
-    return ListTile(
+    return TwoLineRow(
       leading: const Icon(Icons.bookmark_outline),
-      title: Text(bookmark.title),
-      subtitle: Text(bookmark.url, overflow: TextOverflow.ellipsis),
+      name: Text(bookmark.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      line: bookmark.url,
       // Step 6: opening it is the ordinary thing to do with a bookmark, so it
       // is the tile's own tap rather than an action beside it.
       onTap: () => unawaited(_open(context, ref, bookmark)),
@@ -177,19 +220,20 @@ class _BookmarkTile extends ConsumerWidget {
     Bookmark bookmark,
   ) async {
     final l10n = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    // The root navigator's context, taken before the wait: it outlives this
+    // row, which a reload of the list may have rebuilt or taken away by the
+    // time the answer arrives, and it reaches the shell's messenger.
+    final host = Navigator.of(context, rootNavigator: true).context;
 
     if (await ref.read(browserLauncherProvider).open(bookmark.url)) return;
+    if (!host.mounted) return;
 
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(l10n.bookmarkNoBrowser),
-        action: SnackBarAction(
-          label: l10n.bookmarkCopyUrl,
-          onPressed: () =>
-              unawaited(Clipboard.setData(ClipboardData(text: bookmark.url))),
-        ),
-      ),
+    BifrostToast.show(
+      host,
+      l10n.bookmarkNoBrowser,
+      actionLabel: l10n.bookmarkCopyUrl,
+      onAction: () =>
+          unawaited(Clipboard.setData(ClipboardData(text: bookmark.url))),
     );
   }
 }
@@ -236,7 +280,7 @@ class _BookmarkFormState extends ConsumerState<_BookmarkForm> {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
+        padding: const EdgeInsets.all(BifrostSpace.s16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -252,7 +296,7 @@ class _BookmarkFormState extends ConsumerState<_BookmarkForm> {
               // Return submits, from here as from any field (FR-UX-11).
               onSubmitted: (_) => unawaited(form.submit()),
             ),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: BifrostSpace.s8),
             TextField(
               controller: _url,
               enabled: !state.isSaving,
@@ -268,7 +312,7 @@ class _BookmarkFormState extends ConsumerState<_BookmarkForm> {
             // Main flow steps 3 and 5: filing is optional, so "none" is a
             // choice rather than the absence of one. Only bookmark
             // collections are listed (AF-03).
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: BifrostSpace.s8),
             _CollectionSelector(
               value: state.collectionUuid,
               enabled: !state.isSaving,
@@ -280,16 +324,15 @@ class _BookmarkFormState extends ConsumerState<_BookmarkForm> {
             // AF-02 and AF-05: the core's reason, with what the owner wrote
             // still in front of them.
             if (state.rejection case final rejection?) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Text(
+              const SizedBox(height: BifrostSpace.s8),
+              IconBesideText.error(
                 rejection.localizedMessage(l10n),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
+                style: theme.textTheme.bodySmall,
+                iconSize: BifrostSpace.s16,
               ),
             ],
 
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: BifrostSpace.s16),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
@@ -297,7 +340,7 @@ class _BookmarkFormState extends ConsumerState<_BookmarkForm> {
                   onPressed: state.isSaving ? null : form.close,
                   child: Text(l10n.cancel),
                 ),
-                const SizedBox(width: AppSpacing.sm),
+                const SizedBox(width: BifrostSpace.s8),
                 FilledButton(
                   onPressed: state.isSaving
                       ? null

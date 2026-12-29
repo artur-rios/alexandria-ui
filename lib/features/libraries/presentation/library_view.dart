@@ -1,16 +1,18 @@
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../catalog/domain/file_type.dart';
 import '../../catalog/domain/listing_view.dart';
 import '../../catalog/domain/view_layout.dart';
 import '../../catalog/presentation/catalog_search_view.dart';
 import '../../catalog/presentation/file_tiles.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/icon_beside_text.dart';
+import '../../shell/presentation/shell_empty_view.dart';
 import '../application/library_view_controller.dart';
 import '../domain/library.dart';
 import 'libraries_view.dart';
@@ -53,9 +55,9 @@ class LibraryView extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LibraryHeader(library: library),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: BifrostSpace.s8),
         LibraryBreadcrumbs(library: library, path: path),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: BifrostSpace.s8),
         // UC-10 AF-01 is about whether a layout fits *where it is drawn*,
         // which is this column rather than the window.
         Expanded(
@@ -63,7 +65,10 @@ class LibraryView extends ConsumerWidget {
             builder: (context, constraints) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Toolbar(width: constraints.maxWidth),
+                _Toolbar(
+                  width: constraints.maxWidth,
+                  noticesMax: constraints.maxHeight * _Toolbar.noticesShare,
+                ),
                 Expanded(
                   child: _Contents(
                     library: library,
@@ -107,7 +112,7 @@ class LibraryHeader extends ConsumerWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            const SizedBox(width: AppSpacing.sm),
+            const SizedBox(width: BifrostSpace.s8),
             // Toggles that show their state, so the header says whether the
             // library is pinned and a favorite as well as changing it.
             IconButton(
@@ -143,16 +148,17 @@ class LibraryHeader extends ConsumerWidget {
   /// Waits for [change], and says so when the core refused it.
   ///
   /// The toggle shows what the core holds, so a refusal leaves it as it was;
-  /// the snackbar is what tells the owner the press was not ignored.
+  /// the toast is what tells the owner the press was not ignored.
   Future<void> _change(BuildContext context, Future<Failure?> change) async {
+    // The root navigator's context, taken before the wait: it reaches the
+    // shell's messenger. A refusal that arrives once this header has gone
+    // is not said: nobody is waiting for it.
+    final host = Navigator.of(context, rootNavigator: true).context;
+    final message = AppLocalizations.of(context).libraryChangeNotSaved;
     final failure = await change;
-    if (failure == null || !context.mounted) return;
+    if (failure == null || !context.mounted || !host.mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(AppLocalizations.of(context).libraryChangeNotSaved),
-      ),
-    );
+    BifrostToast.show(host, message);
   }
 }
 
@@ -265,8 +271,8 @@ class LibraryBreadcrumbs extends ConsumerWidget {
           if (index == segments.length - 1)
             Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: AppSpacing.xs,
+                horizontal: BifrostSpace.s8,
+                vertical: BifrostSpace.s4,
               ),
               child: Text(segments[index], style: theme.textTheme.titleSmall),
             )
@@ -283,69 +289,123 @@ class LibraryBreadcrumbs extends ConsumerWidget {
 
 /// The type filter, the order and the layout, with what each has to say.
 class _Toolbar extends ConsumerWidget {
-  const _Toolbar({required this.width});
+  const _Toolbar({required this.width, required this.noticesMax});
+
+  /// The share of the room under the crumbs that the notices take before
+  /// they scroll.
+  ///
+  /// Large text in a short window (twice the size, at the minimum window,
+  /// with music and a scan in the footer) wraps the two notices onto lines
+  /// enough to push the listing out of the panel; a third leaves the toolbar
+  /// and at least one row of the listing the rest. Only the notices scroll:
+  /// a scroll view around the buttons would keep the arrow keys inside it,
+  /// away from the menus they open.
+  static const double noticesShare = 1 / 3;
 
   /// The width the files are drawn in, which is what a layout has to fit.
   final double width;
+
+  /// The most height its notices take before they scroll.
+  final double noticesMax;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final muted = BifrostColors.of(context).muted;
     final preferences = ref.watch(libraryViewPreferencesProvider);
     final controller = ref.read(libraryViewPreferencesProvider.notifier);
 
+    final notices = [
+      // UC-10 AF-01: the chosen layout does not fit, so the closest one that
+      // does is drawn and the substitution is said out loud rather than
+      // columns being quietly clipped.
+      if (preferences.layout.isSubstitutedAt(width))
+        _Notice(
+          IconBesideText(
+            text: l10n.layoutSubstituted,
+            icon: Icons.info_outline,
+            colour: muted,
+            style: theme.textTheme.bodySmall?.copyWith(color: muted),
+            iconSize: BifrostSpace.s16,
+          ),
+        ),
+
+      // UC-10 AF-02: it applied, it was not saved, and the owner is told.
+      if (preferences.lastChangeUnsaved)
+        _Notice(
+          IconBesideText.error(
+            l10n.libraryViewUnsaved,
+            style: theme.textTheme.bodySmall,
+            iconSize: BifrostSpace.s16,
+          ),
+        ),
+    ];
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.only(bottom: BifrostSpace.s8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              MenuAnchor(
-                builder: (context, menu, child) => TextButton.icon(
-                  onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-                  icon: Icon(
-                    preferences.isFiltered
-                        ? Icons.filter_alt
-                        : Icons.filter_alt_outlined,
-                  ),
-                  label: Text(
-                    preferences.type?.label(l10n) ?? l10n.libraryTypeAll,
-                  ),
+              // The filter and the order wrap under each other where the
+              // window leaves them no room beside the layout, rather than
+              // overflowing it.
+              Expanded(
+                child: Wrap(
+                  children: [
+                    MenuAnchor(
+                      builder: (context, menu, child) => TextButton.icon(
+                        onPressed: () =>
+                            menu.isOpen ? menu.close() : menu.open(),
+                        icon: Icon(
+                          preferences.isFiltered
+                              ? Icons.filter_alt
+                              : Icons.filter_alt_outlined,
+                        ),
+                        label: Text(
+                          preferences.type?.label(l10n) ?? l10n.libraryTypeAll,
+                        ),
+                      ),
+                      menuChildren: [
+                        for (final type in <FileType?>[
+                          null,
+                          ...FileType.values,
+                        ])
+                          _RadioEntry(
+                            selected: preferences.type == type,
+                            onPressed: () => controller.filterTo(type),
+                            label: type?.label(l10n) ?? l10n.libraryTypeAll,
+                          ),
+                      ],
+                    ),
+                    MenuAnchor(
+                      builder: (context, menu, child) => TextButton.icon(
+                        onPressed: () =>
+                            menu.isOpen ? menu.close() : menu.open(),
+                        icon: const Icon(Icons.sort),
+                        label: Text(l10n.sortLabel),
+                      ),
+                      menuChildren: [
+                        for (final field in SortField.values)
+                          _RadioEntry(
+                            selected: preferences.sortField == field,
+                            onPressed: () => controller.sortBy(field),
+                            label: field.label(l10n),
+                          ),
+                        const Divider(),
+                        for (final direction in SortDirection.values)
+                          _RadioEntry(
+                            selected: preferences.direction == direction,
+                            onPressed: () => controller.orderIn(direction),
+                            label: direction.label(l10n),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
-                menuChildren: [
-                  for (final type in <FileType?>[null, ...FileType.values])
-                    _RadioEntry(
-                      selected: preferences.type == type,
-                      onPressed: () => controller.filterTo(type),
-                      label: type?.label(l10n) ?? l10n.libraryTypeAll,
-                    ),
-                ],
               ),
-              MenuAnchor(
-                builder: (context, menu, child) => TextButton.icon(
-                  onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-                  icon: const Icon(Icons.sort),
-                  label: Text(l10n.sortLabel),
-                ),
-                menuChildren: [
-                  for (final field in SortField.values)
-                    _RadioEntry(
-                      selected: preferences.sortField == field,
-                      onPressed: () => controller.sortBy(field),
-                      label: field.label(l10n),
-                    ),
-                  const Divider(),
-                  for (final direction in SortDirection.values)
-                    _RadioEntry(
-                      selected: preferences.direction == direction,
-                      onPressed: () => controller.orderIn(direction),
-                      label: direction.label(l10n),
-                    ),
-                ],
-              ),
-              const Spacer(),
               // Named as a group, because the three segments carry only
               // icons: each has a tooltip a pointer can reach, but a screen
               // reader arriving at the control itself was told nothing about
@@ -371,18 +431,18 @@ class _Toolbar extends ConsumerWidget {
             ],
           ),
 
-          // UC-10 AF-01: the chosen layout does not fit, so the closest one
-          // that does is drawn and the substitution is said out loud rather
-          // than columns being quietly clipped.
-          if (preferences.layout.isSubstitutedAt(width))
-            _Notice(
-              l10n.layoutSubstituted,
-              color: theme.colorScheme.onSurfaceVariant,
+          if (notices.isNotEmpty)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: noticesMax),
+              child: SingleChildScrollView(
+                // Never the page's primary scroll: the listing is.
+                primary: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: notices,
+                ),
+              ),
             ),
-
-          // UC-10 AF-02: it applied, it was not saved, and the owner is told.
-          if (preferences.lastChangeUnsaved)
-            _Notice(l10n.libraryViewUnsaved, color: theme.colorScheme.error),
         ],
       ),
     );
@@ -411,20 +471,17 @@ class _RadioEntry extends StatelessWidget {
   );
 }
 
+/// A line under the toolbar: what the layout or the view's choice has to
+/// say, with its icon.
 class _Notice extends StatelessWidget {
-  const _Notice(this.text, {required this.color});
+  const _Notice(this.line);
 
-  final String text;
-  final Color color;
+  final IconBesideText line;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: AppSpacing.xs),
-    child: Text(
-      text,
-      textAlign: TextAlign.right,
-      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
-    ),
+    padding: const EdgeInsets.only(top: BifrostSpace.s4),
+    child: line,
   );
 }
 
@@ -458,49 +515,85 @@ class _Contents extends ConsumerWidget {
       // holds beneath its root, so a root with nothing in it is almost always
       // a folder that has never been indexed. Saying "nothing in this folder"
       // there describes the disk, which the owner can see is not true.
-      emptyBuilder: (context) => _Message(
-        path.isEmpty ? l10n.libraryEmptyRoot : l10n.libraryEmptyFolder,
+      emptyBuilder: (context) => ShellStateScroll(
+        child: ShellEmptyView(
+          message: path.isEmpty
+              ? l10n.libraryEmptyRoot
+              : l10n.libraryEmptyFolder,
+        ),
       ),
-      builder: (context, folder) => CustomScrollView(
-        slivers: [
-          if (layout == ViewLayout.grid)
-            SliverGrid.builder(
-              gridDelegate: fileGridDelegate,
-              itemCount: folder.folders.length,
-              itemBuilder: (context, index) =>
-                  _FolderTile(library: library, folder: folder.folders[index]),
-            )
-          else
-            SliverList.builder(
-              itemCount: folder.folders.length,
-              itemBuilder: (context, index) =>
-                  _FolderRow(library: library, folder: folder.folders[index]),
-            ),
-          // A gap between the two grids, so the files start a row of their
-          // own rather than running on from the last folder.
-          if (layout == ViewLayout.grid && folder.folders.isNotEmpty)
-            const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.sm)),
-          FileSlivers(files: folder.files, layout: layout),
-          if (ref.watch(libraryViewPreferencesProvider).type case final type?
-              when folder.filteredToNothing)
-            SliverToBoxAdapter(child: _NoneOfType(type: type)),
-        ],
-      ),
+      builder: (context, folder) {
+        final chosen = ref.watch(libraryViewPreferencesProvider).type;
+        final noneOfType = folder.filteredToNothing ? chosen : null;
+
+        return CustomScrollView(
+          slivers: [
+            if (layout == ViewLayout.grid)
+              SliverGrid.builder(
+                gridDelegate: fileGridDelegate,
+                itemCount: folder.folders.length,
+                itemBuilder: (context, index) => _FolderTile(
+                  library: library,
+                  folder: folder.folders[index],
+                ),
+              )
+            else
+              SliverList.builder(
+                itemCount: folder.folders.length,
+                itemBuilder: (context, index) => _FolderRow(
+                  library: library,
+                  folder: folder.folders[index],
+                  detailed: layout == ViewLayout.detailedList,
+                ),
+              ),
+            // A gap between the two grids, so the files start a row of their
+            // own rather than running on from the last folder.
+            if (layout == ViewLayout.grid && folder.folders.isNotEmpty)
+              const SliverToBoxAdapter(
+                child: SizedBox(height: BifrostSpace.s8),
+              ),
+            FileSlivers(files: folder.files, layout: layout),
+            if (noneOfType case final type?)
+              // The rest of the room, under whatever folders there are, and
+              // as much more as it needs: the listing it stands in scrolls.
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _NoneOfType(type: type),
+              )
+            else
+              // The last row ends clear of the panel's rounded edge, which
+              // the listing otherwise runs to.
+              const SliverToBoxAdapter(
+                child: SizedBox(height: BifrostSpace.s24),
+              ),
+          ],
+        );
+      },
     );
   }
 }
 
-/// A folder as a row, which opens it.
+/// A folder as a row, which opens it: as high as a file's row in the same
+/// layout.
 class _FolderRow extends ConsumerWidget {
-  const _FolderRow({required this.library, required this.folder});
+  const _FolderRow({
+    required this.library,
+    required this.folder,
+    required this.detailed,
+  });
 
   final Library library;
   final LibraryFolder folder;
 
+  /// Whether it is drawn among the detailed list's rows.
+  final bool detailed;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) => ListTile(
+    minTileHeight: FileRow.heightIn(context, detailed: detailed),
+    minVerticalPadding: BifrostSpace.s8,
     leading: const Icon(Icons.folder_outlined),
-    title: Text(folder.name),
+    title: Text(folder.name, maxLines: 1, overflow: TextOverflow.ellipsis),
     onTap: () => ref
         .read(libraryViewControllerProvider.notifier)
         .openFolder(library.uuid, folder.path),
@@ -524,12 +617,12 @@ class _FolderTile extends ConsumerWidget {
             .read(libraryViewControllerProvider.notifier)
             .openFolder(library.uuid, folder.path),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.sm),
+          padding: const EdgeInsets.all(BifrostSpace.s8),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               const Icon(Icons.folder_outlined),
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: BifrostSpace.s8),
               Text(
                 folder.name,
                 style: theme.textTheme.bodySmall,
@@ -557,44 +650,16 @@ class _NoneOfType extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
 
-    return Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        children: [
-          Text(
-            type.noneInThisFolder(l10n),
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          FilledButton.icon(
-            onPressed: () => ref
-                .read(libraryViewPreferencesProvider.notifier)
-                .filterTo(null),
-            icon: const Icon(Icons.filter_alt_off_outlined),
-            label: Text(l10n.libraryTypeFilterClear),
-          ),
-        ],
+    return ShellEmptyView(
+      message: type.noneInThisFolder(l10n),
+      action: FilledButton.icon(
+        onPressed: () =>
+            ref.read(libraryViewPreferencesProvider.notifier).filterTo(null),
+        icon: const Icon(Icons.filter_alt_off_outlined),
+        label: Text(l10n.libraryTypeFilterClear),
       ),
     );
   }
-}
-
-/// A sentence in the middle of the files' area.
-class _Message extends StatelessWidget {
-  const _Message(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Text(text, textAlign: TextAlign.center),
-    ),
-  );
 }
 
 /// What a folder with none of a type says.

@@ -1,4 +1,5 @@
 import 'package:alexandria_ui/core/theme/breakpoints.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -73,6 +74,36 @@ void main() {
         everyElement(isTrue),
       ),
     );
+  });
+
+  group('the page inset (Decision 2)', () {
+    test(
+      'GivenTheCompactTier_WhenItsPageInsetIsRead_ThenItIsTwelve',
+      () => expect(Breakpoint.compact.pageInset, BifrostSpace.s12),
+    );
+
+    test(
+      'GivenTheWiderTiers_WhenTheirPageInsetIsRead_ThenItIsBifrostsForTheExpandedClass',
+      () => expect(
+        [Breakpoint.medium, Breakpoint.expanded].map((tier) => tier.pageInset),
+        everyElement(BifrostSizes.pageInsetExpanded),
+      ),
+    );
+  });
+
+  group('the window class told to Bifrost (Decision 15)', () {
+    for (final (width, expected, name) in [
+      (700.0, BifrostWindowClass.expanded, 'Expanded'),
+      (1024.0, BifrostWindowClass.expanded, 'Expanded'),
+      (1439.0, BifrostWindowClass.expanded, 'Expanded'),
+      (1440.0, BifrostWindowClass.wide, 'Wide'),
+      (1700.0, BifrostWindowClass.wide, 'Wide'),
+    ]) {
+      test(
+        'GivenAWindow${width.toInt()}Wide_WhenItsClassIsResolved_ThenItIs$name',
+        () => expect(Breakpoint.windowClassOf(width), expected),
+      );
+    }
   });
 
   test('GivenTheMinimumWindowSize_WhenItIsRead_ThenItMatchesNFR07', () {

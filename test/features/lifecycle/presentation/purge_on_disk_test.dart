@@ -12,11 +12,13 @@ import 'package:alexandria_ui/features/lifecycle/presentation/purge_on_disk_sect
 import 'package:alexandria_ui/features/shell/presentation/confirmation_dialog.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
 import 'package:alexandria_ui/features/catalog/presentation/file_details_view.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_lifecycle_gateway.dart';
 import '../../../support/shell_harness.dart';
@@ -142,6 +144,39 @@ void main() {
       );
       expect(opened.lifecycle.purged, isEmpty);
     });
+
+    testWidgets(
+      'GivenTheAction_WhenItIsPressed_ThenTheConfirmationIsDestructive',
+      (tester) async {
+        // Decision 19: the file goes from the disk.
+        await openDetails(tester);
+
+        await reachTheAction(tester);
+
+        expect(
+          tester
+              .widget<ConfirmationDialog>(find.byType(ConfirmationDialog))
+              .destructive,
+          isTrue,
+        );
+      },
+    );
+
+    testWidgets(
+      'GivenTheAction_WhenItIsPressed_ThenTheNoticeOnDiskIsAWarning',
+      (tester) async {
+        // This cannot be undone: a warning, not a failure.
+        await openDetails(tester);
+
+        await reachTheAction(tester);
+
+        final notice = tester
+            .widget<ConfirmationDialog>(find.byType(ConfirmationDialog))
+            .fileOnDiskNotice!;
+        expect(notice.words, messages(tester).purgeOnDiskIrreversible);
+        expect(notice.kind, NoticeKind.warning);
+      },
+    );
 
     // Steps 3 to 6.
     testWidgets('GivenTheConfirmation_WhenItIsAccepted_ThenTheCoreIsCalled', (
@@ -311,6 +346,134 @@ void main() {
           );
         },
       );
+    }
+  });
+
+  group('drawn from Bifrost', () {
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      final name = mode == ThemeMode.light ? 'Light' : 'Dark';
+      testWidgets('GivenThePurgeSection_WhenOpened'
+          '_ThenItsButtonKeepsTheDestructiveColours ($name)', (tester) async {
+        await openDetails(tester, themeMode: mode);
+        await tester.ensureVisible(find.byType(PurgeOnDiskSection));
+        await tester.tap(find.text(messages(tester).purgeOnDiskTitle));
+        await tester.pumpAndSettle();
+
+        final button = find.widgetWithText(
+          OutlinedButton,
+          messages(tester).purgeOnDiskAction,
+        );
+        expect(button, findsOneWidget);
+        final context = tester.element(button);
+        final error = BifrostColors.of(context).error;
+        // The colour it had: the scheme's error, which is Bifrost's.
+        expect(Theme.of(context).colorScheme.error, error);
+        final label = tester.widget<RichText>(
+          find.descendant(
+            of: find.descendant(
+              of: button,
+              matching: find.text(messages(tester).purgeOnDiskAction),
+            ),
+            matching: find.byType(RichText),
+          ),
+        );
+        expect(label.text.style?.color, error);
+        expect(
+          IconTheme.of(
+            tester.element(
+              find.descendant(
+                of: button,
+                matching: find.byIcon(Icons.delete_forever_outlined),
+              ),
+            ),
+          ).color,
+          error,
+        );
+        // Its edge is the theme's outlined edge, as before: only the label
+        // and the glyph say that it destroys.
+        final shape =
+            tester
+                    .widget<Material>(
+                      find
+                          .descendant(
+                            of: button,
+                            matching: find.byType(Material),
+                          )
+                          .first,
+                    )
+                    .shape!
+                as OutlinedBorder;
+        expect(
+          shape.side,
+          Theme.of(
+            context,
+          ).outlinedButtonTheme.style!.side!.resolve(<WidgetState>{}),
+        );
+      });
+    }
+
+    for (final (given, outcome, message) in [
+      (
+        'TheDiskFails',
+        const PurgeOnDiskOutcome.failed(
+          failure: Failure.disk(
+            family: CoreStatusFamily.file,
+            code: FILE_ERR_DISK,
+          ),
+        ),
+        (AppLocalizations l10n) => l10n.purgeDiskFailed,
+      ),
+      (
+        'ItIsGone',
+        const PurgeOnDiskOutcome.failed(
+          failure: Failure.notFound(
+            family: CoreStatusFamily.file,
+            code: FILE_ERR_NOT_FOUND,
+          ),
+        ),
+        (AppLocalizations l10n) => l10n.purgeNotFound,
+      ),
+    ]) {
+      testWidgets('Given${given}_WhenThePurgeIsAnswered'
+          '_ThenTheAnswerIsAnErrorIconBesideItsWords', (tester) async {
+        await openDetails(tester, outcome: outcome);
+
+        await reachTheAction(tester);
+        await confirm(tester);
+
+        tester.expectAFailuresLine(
+          PurgeOnDiskSection,
+          message(messages(tester)),
+        );
+      });
+    }
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      final name = mode == ThemeMode.light ? 'Light' : 'Dark';
+      testWidgets('GivenNoFileOnDisk_WhenThePurgeIsAnswered'
+          '_ThenTheAnswerIsAWarningBesideItsWords ($name)', (tester) async {
+        // The record went and the disk had nothing: worth the owner's
+        // attention, not a failure.
+        await openDetails(
+          tester,
+          themeMode: mode,
+          outcome: const PurgeOnDiskOutcome.purged(diskFilePresent: false),
+        );
+
+        await reachTheAction(tester);
+        await confirm(tester);
+
+        final context = tester.element(find.byType(PurgeOnDiskSection));
+        final colours = BifrostColors.of(context);
+        tester.expectALine(
+          PurgeOnDiskSection,
+          messages(tester).purgeNothingOnDisk,
+          icon: Icons.warning_amber,
+          iconColour: colours.warning,
+          wordsColour: colours.text,
+          iconSize: BifrostSpace.s16,
+        );
+      });
     }
   });
 }

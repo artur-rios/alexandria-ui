@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/failures/failure.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
+import '../../shell/presentation/form_dialog_content.dart';
+import '../../shell/presentation/icon_beside_text.dart';
 
 /// Asks over [context] what to call a library, offering [suggestion].
 ///
@@ -23,7 +25,8 @@ Future<String?> askForLibraryName(
 }) {
   final l10n = AppLocalizations.of(context);
 
-  return showDialog<String>(
+  // Left by the barrier, by Escape and by Cancel, as before.
+  return showBifrostDialogRoute<String>(
     context: context,
     builder: (context) => LibraryNameDialog(
       title: l10n.libraryAdd,
@@ -34,7 +37,8 @@ Future<String?> askForLibraryName(
   );
 }
 
-/// The dialog asking for a library's name.
+/// The dialog asking for a library's name: Bifrost's dialog, a form's width
+/// (Decision 20).
 class LibraryNameDialog extends StatefulWidget {
   /// Creates the dialog, prefilled with [initialName].
   const LibraryNameDialog({
@@ -111,10 +115,9 @@ class _LibraryNameDialogState extends State<LibraryNameDialog> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
 
-    return AlertDialog(
-      title: Text(widget.title),
-      content: SizedBox(
-        width: 420,
+    return BifrostDialogLayout(
+      title: widget.title,
+      content: FormDialogContent(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -127,13 +130,14 @@ class _LibraryNameDialogState extends State<LibraryNameDialog> {
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => unawaited(_confirm()),
             ),
+            // What the core refused, as a failure's line: its icon beside
+            // its words.
             if (_failure case final failure?) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Text(
+              const SizedBox(height: BifrostSpace.s8),
+              IconBesideText.error(
                 failure.localizedMessage(l10n),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
+                style: theme.textTheme.bodySmall,
+                iconSize: BifrostSpace.s16,
               ),
             ],
           ],

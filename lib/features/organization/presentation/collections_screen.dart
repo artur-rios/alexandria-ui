@@ -1,14 +1,19 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/beside_a_field.dart';
 import '../../shell/presentation/confirmation_dialog.dart';
+import '../../shell/presentation/dialog_page.dart';
+import '../../shell/presentation/icon_beside_text.dart';
+import '../../shell/presentation/shell_empty_view.dart';
+import '../../shell/presentation/two_line_row.dart';
 import '../application/collections_controller.dart';
 import '../domain/collection.dart';
 import 'collection_members_view.dart';
@@ -37,44 +42,46 @@ class CollectionsScreen extends ConsumerWidget {
     // breadcrumbs are what say where the owner is (FR-OG-07).
     final open = ref.watch(openCollectionProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.collectionsTitle),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          tooltip: l10n.preferencesClose,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+    return DialogPage(
+      title: Text(l10n.collectionsTitle),
+      leading: IconButton(
+        icon: const Icon(Icons.close),
+        tooltip: l10n.preferencesClose,
+        onPressed: () => Navigator.of(context).pop(),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: open != null
-            ? CollectionMembersView(collection: open)
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const _NameField(),
-                  const _Notice(),
-                  const SizedBox(height: AppSpacing.md),
-                  Expanded(
-                    child: AsyncStateView(
-                      value: collections,
-                      onRetry: ref
-                          .read(collectionsControllerProvider.notifier)
-                          .reload,
-                      isEmpty: (collections) => collections.isEmpty,
-                      emptyBuilder: (context) =>
-                          Center(child: Text(l10n.collectionsNone)),
-                      builder: (context, collections) => ListView.builder(
-                        itemCount: collections.length,
-                        itemBuilder: (context, index) =>
-                            _CollectionTile(collection: collections[index]),
-                      ),
+      body: open != null
+          ? CollectionMembersView(collection: open)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _NameField(),
+                const _Notice(),
+                const SizedBox(height: BifrostSpace.s16),
+                Expanded(
+                  child: AsyncStateView(
+                    value: collections,
+                    onRetry: ref
+                        .read(collectionsControllerProvider.notifier)
+                        .reload,
+                    isEmpty: (collections) => collections.isEmpty,
+                    emptyBuilder: (context) => ShellStateScroll(
+                      child: ShellEmptyView(message: l10n.collectionsNone),
+                    ),
+                    // The cards stand apart by the list's own gap (Bifrost's
+                    // cards have no margin), and the list ends with its last
+                    // gap: the page runs to the window's edge.
+                    builder: (context, collections) => ListView.separated(
+                      padding: const EdgeInsets.only(bottom: BifrostSpace.s24),
+                      itemCount: collections.length,
+                      separatorBuilder: (context, index) =>
+                          const SizedBox(height: BifrostSpace.s8),
+                      itemBuilder: (context, index) =>
+                          _CollectionTile(collection: collections[index]),
                     ),
                   ),
-                ],
-              ),
-      ),
+                ),
+              ],
+            ),
     );
   }
 }
@@ -139,9 +146,8 @@ class _NameFieldState extends ConsumerState<_NameField> {
                 ),
               ),
             ),
-            const SizedBox(width: AppSpacing.md),
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.sm),
+            const SizedBox(width: BifrostSpace.s16),
+            BesideAField(
               child: FilledButton.icon(
                 onPressed: state.isWriting
                     ? null
@@ -155,9 +161,8 @@ class _NameFieldState extends ConsumerState<_NameField> {
               ),
             ),
             if (renaming) ...[
-              const SizedBox(width: AppSpacing.sm),
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.sm),
+              const SizedBox(width: BifrostSpace.s8),
+              BesideAField(
                 child: TextButton(
                   onPressed: form.cancelRenaming,
                   child: Text(l10n.cancel),
@@ -170,7 +175,7 @@ class _NameFieldState extends ConsumerState<_NameField> {
         // Step 2: what a new collection will hold, fixed at creation. Not
         // offered while renaming — the kind is not a thing a rename changes.
         if (!renaming) ...[
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: BifrostSpace.s8),
           Align(
             alignment: Alignment.centerLeft,
             child: SegmentedButton<CollectionKind>(
@@ -203,7 +208,6 @@ class _Notice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final state = ref.watch(collectionsFormProvider);
     if (state.notice == CollectionNotice.none) return const SizedBox.shrink();
 
@@ -215,15 +219,14 @@ class _Notice extends ConsumerWidget {
     };
 
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      padding: const EdgeInsets.only(top: BifrostSpace.s8),
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: IconBesideText.error(
               message,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+              style: Theme.of(context).textTheme.bodySmall,
+              iconSize: BifrostSpace.s16,
             ),
           ),
           TextButton(
@@ -236,7 +239,8 @@ class _Notice extends ConsumerWidget {
   }
 }
 
-/// One collection, with what it holds and how much.
+/// One collection, with what it holds and how much: a two-line row
+/// (`TwoLineRow`) on a card, its name over its count.
 class _CollectionTile extends ConsumerWidget {
   const _CollectionTile({required this.collection});
 
@@ -247,14 +251,18 @@ class _CollectionTile extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
 
     return Card(
-      child: ListTile(
+      child: TwoLineRow(
         leading: Icon(
           collection.kind == CollectionKind.bookmark
               ? Icons.bookmark_outline
               : Icons.folder_outlined,
         ),
-        title: Text(collection.name),
-        subtitle: Text(l10n.collectionItemCount(collection.itemCount)),
+        name: Text(
+          collection.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        line: l10n.collectionItemCount(collection.itemCount),
         // UC-27 main flow step 1: opening it is the ordinary thing to do with
         // a collection, so it is the tile's own tap.
         onTap: () => ref.read(openCollectionProvider.notifier).open(collection),
@@ -289,6 +297,7 @@ class _CollectionTile extends ConsumerWidget {
       title: l10n.collectionDelete,
       message: l10n.collectionDeleteMessage(collection.name),
       confirmLabel: l10n.collectionDelete,
+      destructive: true,
     );
     if (!confirmed) return;
 

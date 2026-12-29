@@ -1,18 +1,24 @@
 import 'dart:async';
 
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/di/providers.dart';
 import '../../../core/failures/failure_messages.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
-import '../../../core/theme/app_spacing.dart';
 import '../../shell/presentation/async_state_view.dart';
+import '../../shell/presentation/beside_a_field.dart';
 import '../../shell/presentation/confirmation_dialog.dart';
+import '../../shell/presentation/dialog_page.dart';
+import '../../shell/presentation/icon_beside_text.dart';
+import '../../shell/presentation/shell_empty_view.dart';
+import '../../shell/presentation/two_line_row.dart';
 import '../application/watch_progress_editor.dart';
 import '../application/watchlists_controller.dart';
 import '../domain/counted_progress.dart';
 import '../domain/watchlist.dart';
+import 'tracked_list_card.dart';
 
 /// The watchlists screen (UC-29, FR-TR-01 … FR-TR-04).
 ///
@@ -34,39 +40,41 @@ class WatchlistsScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final watchlists = ref.watch(watchlistsControllerProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.watchlistsTitle),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          tooltip: l10n.preferencesClose,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+    return DialogPage(
+      title: Text(l10n.watchlistsTitle),
+      leading: IconButton(
+        icon: const Icon(Icons.close),
+        tooltip: l10n.preferencesClose,
+        onPressed: () => Navigator.of(context).pop(),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const _CreateField(),
-            const _Notice(),
-            const SizedBox(height: AppSpacing.md),
-            Expanded(
-              child: AsyncStateView(
-                value: watchlists,
-                onRetry: ref.read(watchlistsControllerProvider.notifier).reload,
-                isEmpty: (watchlists) => watchlists.isEmpty,
-                emptyBuilder: (context) =>
-                    Center(child: Text(l10n.watchlistsNone)),
-                builder: (context, watchlists) => ListView.builder(
-                  itemCount: watchlists.length,
-                  itemBuilder: (context, index) =>
-                      _WatchlistTile(watchlist: watchlists[index]),
-                ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _CreateField(),
+          const _Notice(),
+          const SizedBox(height: BifrostSpace.s16),
+          Expanded(
+            child: AsyncStateView(
+              value: watchlists,
+              onRetry: ref.read(watchlistsControllerProvider.notifier).reload,
+              isEmpty: (watchlists) => watchlists.isEmpty,
+              emptyBuilder: (context) => ShellStateScroll(
+                child: ShellEmptyView(message: l10n.watchlistsNone),
+              ),
+              // The cards stand apart by the list's own gap (Bifrost's cards
+              // have no margin), and the list ends with its last gap: the
+              // page runs to the window's edge.
+              builder: (context, watchlists) => ListView.separated(
+                padding: const EdgeInsets.only(bottom: BifrostSpace.s24),
+                itemCount: watchlists.length,
+                separatorBuilder: (context, index) =>
+                    const SizedBox(height: BifrostSpace.s8),
+                itemBuilder: (context, index) =>
+                    _WatchlistTile(watchlist: watchlists[index]),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -119,9 +127,8 @@ class _CreateFieldState extends ConsumerState<_CreateField> {
             onSubmitted: (_) => unawaited(form.create()),
           ),
         ),
-        const SizedBox(width: AppSpacing.md),
-        Padding(
-          padding: const EdgeInsets.only(top: AppSpacing.sm),
+        const SizedBox(width: BifrostSpace.s16),
+        BesideAField(
           child: FilledButton.icon(
             onPressed: state.isCreating ? null : () => unawaited(form.create()),
             icon: const Icon(Icons.add),
@@ -140,7 +147,6 @@ class _Notice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final state = ref.watch(watchlistsFormProvider);
     if (state.notice == WatchlistNotice.none) return const SizedBox.shrink();
 
@@ -153,15 +159,14 @@ class _Notice extends ConsumerWidget {
     };
 
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      padding: const EdgeInsets.only(top: BifrostSpace.s8),
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: IconBesideText.error(
               message,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+              style: Theme.of(context).textTheme.bodySmall,
+              iconSize: BifrostSpace.s16,
             ),
           ),
           TextButton(
@@ -184,26 +189,19 @@ class _WatchlistTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
 
-    return Card(
-      child: ExpansionTile(
-        title: Text(watchlist.name),
-        subtitle: Text(l10n.watchlistItemCount(watchlist.items.length)),
-        trailing: IconButton(
-          tooltip: l10n.watchlistDelete,
-          icon: const Icon(Icons.delete_outline),
-          onPressed: () => unawaited(_delete(context, ref)),
-        ),
-        children: [
-          if (watchlist.items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Text(l10n.watchlistEmpty),
-            )
-          else
-            for (final item in watchlist.items)
-              _ItemTile(watchlist: watchlist, progress: item),
-        ],
+    return TrackedListCard(
+      name: watchlist.name,
+      count: l10n.watchlistItemCount(watchlist.items.length),
+      trailing: IconButton(
+        tooltip: l10n.watchlistDelete,
+        icon: const Icon(Icons.delete_outline),
+        onPressed: () => unawaited(_delete(context, ref)),
       ),
+      empty: l10n.watchlistEmpty,
+      items: [
+        for (final item in watchlist.items)
+          _ItemTile(watchlist: watchlist, progress: item),
+      ],
     );
   }
 
@@ -217,6 +215,7 @@ class _WatchlistTile extends ConsumerWidget {
       title: l10n.watchlistDelete,
       message: l10n.watchlistDeleteMessage(watchlist.name),
       confirmLabel: l10n.watchlistDelete,
+      destructive: true,
     );
     if (!confirmed) return;
 
@@ -241,13 +240,16 @@ class _ItemTile extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListTile(
-          dense: true,
+        TwoLineRow(
           leading: const Icon(Icons.movie_outlined),
           // The name comes from the catalog; a watchlist carries only the uuid
           // the core tracks the video by.
-          title: Text(video?.name ?? progress.videoUuid),
-          subtitle: Text(_progressLabel(l10n, video?.isSeries ?? false)),
+          name: Text(
+            video?.name ?? progress.videoUuid,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          line: _progressLabel(l10n, video?.isSeries ?? false),
           onTap: () =>
               ref.read(watchProgressEditorProvider.notifier).open(progress),
           trailing: IconButton(
@@ -349,10 +351,10 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+        BifrostSpace.s24,
         0,
-        AppSpacing.md,
-        AppSpacing.md,
+        BifrostSpace.s16,
+        BifrostSpace.s16,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -380,7 +382,7 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
           // AF-01: episode fields belong to a series and are not shown for a
           // movie.
           if (widget.countsEpisodes) ...[
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: BifrostSpace.s8),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -397,7 +399,7 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
                     onSubmitted: (_) => _save(editor, state),
                   ),
                 ),
-                const SizedBox(width: AppSpacing.md),
+                const SizedBox(width: BifrostSpace.s16),
                 Expanded(
                   child: TextField(
                     controller: _total,
@@ -417,16 +419,15 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
           // AF-03 and AF-04: the core's reason, over progress it did not
           // change.
           if (state.rejection case final rejection?) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Text(
+            const SizedBox(height: BifrostSpace.s8),
+            IconBesideText.error(
               rejection.localizedMessage(l10n),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
+              style: theme.textTheme.bodySmall,
+              iconSize: BifrostSpace.s16,
             ),
           ],
 
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: BifrostSpace.s8),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
@@ -434,7 +435,7 @@ class _ProgressEditorState extends ConsumerState<_ProgressEditor> {
                 onPressed: state.isSaving ? null : editor.close,
                 child: Text(l10n.cancel),
               ),
-              const SizedBox(width: AppSpacing.sm),
+              const SizedBox(width: BifrostSpace.s8),
               FilledButton(
                 onPressed: state.isSaving ? null : () => _save(editor, state),
                 child: Text(l10n.watchProgressSave),

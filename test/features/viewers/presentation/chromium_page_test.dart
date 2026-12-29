@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/features/shell/presentation/async_state_view.dart';
 import 'package:alexandria_ui/features/viewers/presentation/chromium_page.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,6 +61,9 @@ void main() {
     }
     await tester.pumpWidget(
       MaterialApp(
+        // The page's loading state says "Loading" in the application's words.
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: ChromiumPage(
           fileUrl: 'file:///home/owner/pages/Article.html',
           onFailed: failures.add,
@@ -123,6 +128,23 @@ void main() {
       final page = await pumpPage(tester);
 
       expect(page.failures, [PageEngineFailure.other]);
+      await closePage(tester);
+    },
+  );
+
+  testWidgets(
+    'GivenTheEngineHasNotDrawnThePage_WhenThePageWaits_ThenItShowsTheSharedLoadingState',
+    (tester) async {
+      // Refused, so that no Chromium starts here and the order above holds:
+      // the page has nothing to show but its wait.
+      answer = (call) => call.method == 'init'
+          ? throw PlatformException(code: 'engine-refused', message: 'no')
+          : null;
+
+      await pumpPage(tester);
+
+      expect(find.byType(ShellLoadingView), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
       await closePage(tester);
     },
   );

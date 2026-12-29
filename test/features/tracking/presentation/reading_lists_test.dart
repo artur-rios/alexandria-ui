@@ -5,6 +5,7 @@ import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/failures/core_status.dart';
 import 'package:alexandria_ui/core/failures/failure.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/theme/breakpoints.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
@@ -12,6 +13,7 @@ import 'package:alexandria_ui/features/catalog/presentation/file_details_view.da
 import 'package:alexandria_ui/features/shell/presentation/confirmation_dialog.dart';
 import 'package:alexandria_ui/features/shell/presentation/library_menu.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:alexandria_ui/features/shell/presentation/two_line_row.dart';
 import 'package:alexandria_ui/features/tracking/domain/reading_list.dart';
 import 'package:alexandria_ui/features/tracking/domain/reading_list_gateway.dart';
 import 'package:alexandria_ui/features/tracking/presentation/reading_lists_screen.dart';
@@ -20,6 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_reading_list_gateway.dart';
 import '../../../support/shell_harness.dart';
@@ -47,6 +50,7 @@ void main() {
     Locale? locale,
     ThemeMode themeMode = ThemeMode.light,
     bool openScreen = true,
+    Size size = const Size(1440, 1000),
   }) async {
     final catalog = FakeCatalogGateway(
       listings: {
@@ -64,7 +68,7 @@ void main() {
     final container = await tester.pumpShell(
       locale: locale,
       themeMode: themeMode,
-      surfaceSize: const Size(1440, 1000),
+      surfaceSize: size,
       extraOverrides: <Override>[
         catalogGatewayProvider.overrideWithValue(catalog),
         readingListGatewayProvider.overrideWithValue(gateway),
@@ -245,6 +249,24 @@ void main() {
       expect(opened.gateway.deleted, isEmpty);
     });
 
+    testWidgets(
+      'GivenAReadingList_WhenItsDeleteIsAsked_ThenTheConfirmationIsDestructive',
+      (tester) async {
+        // Decision 19: deleting a reading list loses it.
+        await openLists(tester);
+
+        await tester.tap(find.byIcon(Icons.delete_outline));
+        await tester.pumpAndSettle();
+
+        expect(
+          tester
+              .widget<ConfirmationDialog>(find.byType(ConfirmationDialog))
+              .destructive,
+          isTrue,
+        );
+      },
+    );
+
     testWidgets('GivenTheConfirmation_WhenItIsAccepted_ThenItIsDeleted', (
       tester,
     ) async {
@@ -406,6 +428,191 @@ void main() {
           );
         },
       );
+    }
+  });
+
+  group('drawn from Bifrost', () {
+    /// Reading lists named from short to long.
+    List<ReadingList> mixed(int count) => [
+      for (var i = 0; i < count; i++)
+        ReadingList(
+          uuid: 'rl-$i',
+          name: i.isEven
+              ? 'Shelf ${i.toString().padLeft(2, '0')}'
+              : 'A reading list whose name is long enough to be cut at the end '
+                    'of its row, number ${i.toString().padLeft(2, '0')}',
+        ),
+    ];
+
+    Finder inScreen(Finder finder) =>
+        find.descendant(of: find.byType(ReadingListsScreen), matching: finder);
+
+    for (final scale in [1.0, 1.5, 2.0]) {
+      testWidgets('GivenTextAt${scale}x_WhenReadingListsAreOpen'
+          '_ThenCreateIsCentredOnTheNameField', (tester) async {
+        scaleTheText(tester, scale);
+        await openLists(tester, size: Breakpoint.minimumWindowSize);
+
+        tester.expectTheButtonCentredOnTheField(
+          ReadingListsScreen,
+          inScreen(
+            find.widgetWithText(
+              FilledButton,
+              messages(tester).readingListCreate,
+            ),
+          ),
+        );
+      });
+    }
+
+    testWidgets(
+      'GivenReadingLists_WhenOpened_ThenItIsAFullScreenDialogShowingADialogPageWithItsCloseButton',
+      (tester) async {
+        await openLists(tester);
+
+        tester.expectAFullScreenDialogPage(
+          ReadingListsScreen,
+          closeTooltip: messages(tester).preferencesClose,
+        );
+      },
+    );
+
+    for (final escape in [true, false]) {
+      testWidgets(
+        'GivenReadingLists_WhenLeftBy${escape ? 'Escape' : 'ItsCloseButton'}'
+        '_ThenItClosesAsBefore',
+        (tester) async {
+          await openLists(tester);
+
+          await tester.expectLeftBy(
+            ReadingListsScreen,
+            escape: escape,
+            closeTooltip: messages(tester).preferencesClose,
+          );
+          expect(find.byType(ShellScreen), findsOneWidget);
+        },
+      );
+    }
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('GivenReadingListsWithLongAndShortNames_WhenListedClosed'
+          '_ThenEveryRowHasOneHeight (text at ${scale}x)', (tester) async {
+        scaleTheText(tester, scale);
+        await openLists(
+          tester,
+          readingLists: mixed(2),
+          size: Breakpoint.minimumWindowSize,
+        );
+
+        final cards = inScreen(find.byType(Card));
+        tester.expectOneHeight(cards, count: 2);
+        expect(
+          tester.getSize(cards.first).height,
+          TwoLineRow.heightIn(tester.element(cards.first)),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets(
+      'GivenNoReadingLists_WhenDrawn_ThenItIsTheOneSentenceEmptyView',
+      (tester) async {
+        await openLists(tester, readingLists: const []);
+
+        tester.expectTheOneSentenceEmptyView(
+          ReadingListsScreen,
+          messages(tester).readingListsNone,
+        );
+      },
+    );
+
+    testWidgets(
+      'GivenReadingListsScrolledToTheirEnd_WhenDrawn_ThenTheLastRowEnds24PixelsAboveTheBodysEdge',
+      (tester) async {
+        final lists = mixed(20);
+        await openLists(
+          tester,
+          readingLists: lists,
+          size: Breakpoint.minimumWindowSize,
+        );
+
+        await tester.expectTheLastRowEnds24PixelsAboveTheBody(
+          ReadingListsScreen,
+          find
+              .ancestor(
+                of: inScreen(find.text(lists.last.name)),
+                matching: find.byType(Card),
+              )
+              .first,
+        );
+      },
+    );
+
+    testWidgets(
+      'GivenTwoReadingLists_WhenListed_ThenTheirCardsAre8PixelsApart',
+      (tester) async {
+        await openLists(tester, readingLists: mixed(2));
+
+        tester.expectTheCardsApart(inScreen(find.byType(Card)));
+      },
+    );
+
+    testWidgets('GivenANotice_WhenDrawn_ThenItIsAnIconBesideItsWords', (
+      tester,
+    ) async {
+      await openLists(
+        tester,
+        writeOutcomes: const [
+          ReadingListWrite.failed(
+            failure: Failure.notFound(
+              family: CoreStatusFamily.readingList,
+              code: READING_LIST_ERR_NOT_FOUND,
+            ),
+          ),
+        ],
+      );
+
+      await tester.tap(inScreen(find.byIcon(Icons.delete_outline)));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ConfirmationDialog),
+          matching: find.byType(FilledButton),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      tester.expectAFailuresLine(
+        ReadingListsScreen,
+        messages(tester).readingListNotFound,
+      );
+      expect(
+        inScreen(
+          find.widgetWithText(TextButton, messages(tester).editorDismiss),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      for (final (state, lists) in [
+        ('Listed', mixed(20)),
+        ('None', const <ReadingList>[]),
+      ]) {
+        testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+            '_WhenReadingListsAre${state}_ThenNothingOverflows', (
+          tester,
+        ) async {
+          scaleTheText(tester, scale);
+          await openLists(
+            tester,
+            readingLists: lists,
+            size: Breakpoint.minimumWindowSize,
+          );
+
+          expect(tester.takeException(), isNull);
+        });
+      }
     }
   });
 }

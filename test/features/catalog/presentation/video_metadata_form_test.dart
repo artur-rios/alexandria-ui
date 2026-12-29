@@ -3,17 +3,23 @@ import 'package:alexandria_ui/core/di/providers.dart';
 import 'package:alexandria_ui/core/failures/core_status.dart';
 import 'package:alexandria_ui/core/failures/failure.dart';
 import 'package:alexandria_ui/core/l10n/generated/app_localizations.dart';
+import 'package:alexandria_ui/core/failures/failure_messages.dart';
 import 'package:alexandria_ui/features/catalog/domain/catalog_gateway.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_details.dart';
 import 'package:alexandria_ui/features/catalog/domain/file_type.dart';
 import 'package:alexandria_ui/features/catalog/domain/video_metadata.dart';
+import 'package:alexandria_ui/features/catalog/presentation/file_details_view.dart';
 import 'package:alexandria_ui/features/catalog/presentation/video_metadata_form.dart';
+import 'package:alexandria_ui/features/shell/presentation/icon_beside_text.dart';
 import 'package:alexandria_ui/features/shell/presentation/shell_screen.dart';
+import 'package:bifrost_ui/bifrost_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod/misc.dart';
 
+import '../../../support/dialog_page_checks.dart';
+import '../../../support/dialog_ways_out.dart';
 import '../../../support/fake_catalog_gateway.dart';
 import '../../../support/fake_library_gateway.dart';
 import '../../../support/keyboard.dart';
@@ -49,6 +55,7 @@ void main() {
     bool recordsEpisodes = false,
     Locale? locale,
     ThemeMode themeMode = ThemeMode.light,
+    Size surfaceSize = const Size(1440, 1000),
   }) async {
     final loaded = details ?? aVideo();
     final gateway = FakeCatalogGateway(
@@ -64,7 +71,7 @@ void main() {
     final container = await tester.pumpShell(
       locale: locale,
       themeMode: themeMode,
-      surfaceSize: const Size(1440, 1000),
+      surfaceSize: surfaceSize,
       extraOverrides: <Override>[
         catalogGatewayProvider.overrideWithValue(gateway),
         watchProgressGatewayProvider.overrideWithValue(
@@ -77,6 +84,9 @@ void main() {
 
     // Main flow step 1: the form is opened from the file's detail view.
     await openDetailsOf(tester, 'Stalker.mkv');
+    await tester.pumpAndSettle();
+    // Scrolled to first: in a small window it is below the details' fold.
+    await tester.ensureVisible(find.byIcon(Icons.edit_outlined));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.edit_outlined));
     await tester.pumpAndSettle();
@@ -554,6 +564,245 @@ void main() {
           );
         },
       );
+    }
+  });
+
+  /// The form's dialog: the `AlertDialog` it is drawn in.
+  Finder theDialog() => find.descendant(
+    of: find.byType(VideoMetadataForm),
+    matching: find.byType(AlertDialog),
+  );
+
+  /// The dialog's own surface, as wide and as tall as it is drawn.
+  Finder surface() =>
+      find.descendant(of: theDialog(), matching: find.byType(Material)).first;
+
+  group("drawn as Bifrost's dialog", () {
+    const refusal = VideoMetadataEditOutcome.failed(
+      failure: Failure.unexpected(
+        family: CoreStatusFamily.file,
+        code: FILE_ERR_INVALID_INPUT,
+      ),
+    );
+
+    testWidgets('GivenVideoMetadataFormAt1280_WhenOpened'
+        '_ThenItIsAnAlertDialog560WideWithTodaysTitle', (tester) async {
+      await openForm(tester, surfaceSize: const Size(1280, 800));
+
+      expect(theDialog(), findsOneWidget);
+      expect(
+        (tester.widget<AlertDialog>(theDialog()).title! as Text).data,
+        messages(tester).videoMetadataTitle,
+      );
+      expect(tester.getSize(surface()).width, BifrostSizes.dialogMax);
+    });
+
+    // The plan's global constraint: the minimum window, text at 1.5× and 2×,
+    // with the most the form can show.
+    for (final (given, scale) in [('OneAndAHalfTimes', 1.5), ('Twice', 2.0)]) {
+      testWidgets('GivenTheMinimumWindowWithTextAt${given}ItsSize'
+          '_WhenVideoMetadataFormIsOpen_ThenItScrollsAndNothingOverflows', (
+        tester,
+      ) async {
+        scaleTheText(tester, scale);
+        await openForm(
+          tester,
+          surfaceSize: const Size(1024, 640),
+          details: aVideo(kind: MediaKind.series),
+          recordsEpisodes: true,
+        );
+        await tester.tap(find.text(messages(tester).videoMetadataMovie));
+        await tester.pumpAndSettle();
+        await save(tester);
+
+        expect(tester.takeException(), isNull);
+        final dialog = tester.getRect(surface());
+        expect(dialog.top, greaterThanOrEqualTo(0));
+        expect(dialog.bottom, lessThanOrEqualTo(640));
+        final lastPart = find.text(
+          messages(tester).videoMetadataMarkingConfirm,
+        );
+        final scrollable = find.ancestor(
+          of: lastPart,
+          matching: find.byType(Scrollable),
+        );
+        expect(scrollable, findsWidgets);
+        expect(
+          tester
+              .state<ScrollableState>(scrollable.first)
+              .position
+              .maxScrollExtent,
+          greaterThan(0),
+        );
+        await tester.ensureVisible(lastPart);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getRect(lastPart).bottom,
+          lessThanOrEqualTo(tester.getRect(surface()).bottom),
+        );
+      });
+    }
+
+    testWidgets('GivenTheCoreRefuses_WhenItAnswers'
+        '_ThenTheRefusalIsAnErrorIconBesideItsWords', (tester) async {
+      await openForm(tester, outcomes: const [refusal]);
+
+      await enter(tester, messages(tester).videoMetadataFieldTitle, 'Solaris');
+      await save(tester);
+
+      tester.expectAFailuresLine(
+        VideoMetadataForm,
+        const Failure.unexpected(
+          family: CoreStatusFamily.file,
+          code: FILE_ERR_INVALID_INPUT,
+        ).localizedMessage(messages(tester)),
+      );
+    });
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      final name = mode == ThemeMode.light ? 'Light' : 'Dark';
+      testWidgets(
+        'GivenAChangeOfMarking_WhenTheWarningIsDrawn'
+        '_ThenItIsAnIconBesideItsWordsOnTheErrorContainerAndItsConfirmIsDestructive ($name)',
+        (tester) async {
+          await openForm(
+            tester,
+            themeMode: mode,
+            details: aVideo(kind: MediaKind.series),
+            recordsEpisodes: true,
+          );
+          await tester.tap(find.text(messages(tester).videoMetadataMovie));
+          await tester.pumpAndSettle();
+          await save(tester);
+
+          final line = find.widgetWithText(
+            IconBesideText,
+            messages(tester).videoMetadataMarkingWarning,
+          );
+          expect(line, findsOneWidget);
+          final theme = Theme.of(tester.element(line));
+          final icon = tester.widget<Icon>(
+            find.descendant(of: line, matching: find.byType(Icon)),
+          );
+          // A warning: its icon in the warning colour, its words in the
+          // container's own text colour (both pairs in contrast_test.dart).
+          expect(icon.icon, Icons.warning_amber);
+          expect(icon.color, BifrostColors.of(tester.element(line)).warning);
+          expect(icon.size, BifrostSpace.s20);
+          final words = tester.widget<RichText>(
+            find.descendant(of: line, matching: find.byType(RichText)).last,
+          );
+          expect(words.text.style?.color, theme.colorScheme.onErrorContainer);
+          final box = find.ancestor(
+            of: line,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Container &&
+                  (widget.decoration as BoxDecoration?)?.color ==
+                      theme.colorScheme.errorContainer,
+            ),
+          );
+          expect(box, findsOneWidget);
+          // Its two answers stay in the box, with their types, declining
+          // first and asking for the focus as before.
+          final decline = find.descendant(
+            of: box,
+            matching: find.widgetWithText(
+              TextButton,
+              messages(tester).videoMetadataMarkingCancel,
+            ),
+          );
+          expect(decline, findsOneWidget);
+          expect(tester.widget<TextButton>(decline).autofocus, isTrue);
+          // Marking it a movie replaces the per-episode progress for good: the
+          // destructive look (Decision 19), as every such confirming button.
+          final confirm = find.descendant(
+            of: box,
+            matching: find.widgetWithText(
+              FilledButton,
+              messages(tester).videoMetadataMarkingConfirm,
+            ),
+          );
+          expect(confirm, findsOneWidget);
+          final colours = BifrostColors.of(tester.element(line));
+          expect(
+            tester
+                .widget<Material>(
+                  find
+                      .descendant(of: confirm, matching: find.byType(Material))
+                      .first,
+                )
+                .color,
+            colours.error,
+          );
+          expect(
+            tester
+                .widget<RichText>(
+                  find.descendant(of: confirm, matching: find.byType(RichText)),
+                )
+                .text
+                .style
+                ?.color,
+            colours.onError,
+          );
+          // Declining keeps the theme's text button.
+          expect(tester.widget<TextButton>(decline).style, isNull);
+        },
+      );
+    }
+  });
+
+  // Review Focus 5: every way out of the form is what it was, and the
+  // keyboard starts in its first field.
+  group('the ways out', () {
+    testWidgets(
+      'GivenVideoMetadataForm_WhenOpened_ThenItsFirstFieldHasTheFocus',
+      (tester) async {
+        await openForm(tester, surfaceSize: const Size(1440, 1000));
+
+        expect(
+          fieldHasTheFocus(
+            tester,
+            find.descendant(
+              of: find.byType(VideoMetadataForm),
+              matching: find.byType(TextField),
+            ),
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    for (final way in [...WayOut.values, null]) {
+      final by = way?.label ?? 'Cancel';
+      testWidgets('GivenVideoMetadataForm_WhenLeftBy$by'
+          '_ThenItClosesAndNothingIsWritten', (tester) async {
+        final (_, gateway) = await openForm(
+          tester,
+          surfaceSize: const Size(1440, 1000),
+        );
+
+        if (way == null) {
+          await tester.tap(
+            find.descendant(
+              of: find.byType(VideoMetadataForm),
+              matching: find.widgetWithText(
+                TextButton,
+                messages(tester).videoMetadataCancel,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        } else {
+          await leaveBy(tester, way);
+        }
+
+        expect(find.byType(VideoMetadataForm), findsNothing);
+        expect(gateway.videoEdits, isEmpty);
+        // Back on the file's details, which stay open.
+        expect(find.byType(FileDetailsView), findsOneWidget);
+      });
     }
   });
 }
