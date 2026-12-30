@@ -13,8 +13,8 @@
 # checksum too, or ci/flutter-env.sh stops at the checksum).
 #
 # renovate: datasource=github-tags depName=flutter/flutter versioning=regex:^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$
-FLUTTER_VERSION=3.50.1
-FLUTTER_SHA256=4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678
+FLUTTER_VERSION=3.50.4
+FLUTTER_SHA256=42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468
 
 # The core is a separate repository. Building it here rather than committing a binary keeps the shared library out of
 # git history and makes a drift between the two repositories fail the build instead of going unnoticed.
@@ -45,15 +45,15 @@ CORE_REF=51a25737895b74c2df1adda56c6c3edd793ac9a5
 # and install exactly it with dtolnay/rust-toolchain, so no build floats on `stable`.
 #
 # renovate: datasource=github-tags depName=rust-lang/rust
-RUST_VERSION=1.99.1
+RUST_VERSION=1.101.0
 # renovate: datasource=github-tags depName=rust-lang/rustup
-RUSTUP_VERSION=1.29.3
-RUSTUP_SHA256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+RUSTUP_VERSION=1.29.4
+RUSTUP_SHA256=dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
 
 # sccache, which ci/core.sh runs as Cargo's RUSTC_WRAPPER when yggdrasil gives the check a compiler cache (SCCACHE_DIR):
 # the release's x86_64 musl build, checked against the SHA-256 the release publishes beside it.
-SCCACHE_VERSION=0.21.0
-SCCACHE_SHA256=178e37c0b0d48f8f95f72b6ea9e1f2c1327be93822dc98de36d25c851dc65c80 # sccache-v0.21.0-x86_64-unknown-linux-musl.tar.gz
+SCCACHE_VERSION=0.23.0
+SCCACHE_SHA256=14a7dbbc66390341a5107c442d01e2c79b384d9730eaa5e480c7fbb75133fecb # sccache-v0.23.0-x86_64-unknown-linux-musl.tar.gz
 
 # The CEF distribution webview_cef's Linux build downloads (third_party/webview_cef/third/download.cmake, which checks
 # its SHA-1). ci/cef.sh keeps it in yggdrasil's download cache when the check has one, checked against this SHA-256 (the
